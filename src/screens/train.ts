@@ -81,9 +81,9 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
     else {
       const ops = opsFor(done, setup.ops), plain = /[+-]/.test(ops), fresh = (['*', '/'] as const).filter((o) => ops.includes(o) && !topicsOf(o, done).length), names = { '*': 'умножение', '/': 'деление' };
       if (plain || fresh.length < ops.length) say.push(done < 4 ? 'Начнём с самых простых примеров.' : plain ? `${ops.length > 1 ? 'В сложении и вычитании числа' : 'Числа'} ${SIZE[digitsAfter(done) - 1]}. Чаще будут попадаться ваши слабые места.` : 'Числа подберём из пройденных уроков и слабых мест.');
-      if (fresh.length) { const t = fresh.map((o) => names[o]).join(' и '); say.push(`${t[0]!.toUpperCase()}${t.slice(1)} пока в пределах таблицы, числа вырастут после ${fresh.length > 1 ? 'уроков 31 и 35' : `урока ${fresh[0] === '*' ? 31 : 35}`}.`); }
+      if (fresh.length) { const t = fresh.map((o) => names[o]).join(' и '); say.push(`${t[0]!.toUpperCase()}${t.slice(1)} пока в пределах таблицы, числа вырастут после ${fresh.length > 1 ? 'уроков 31 и\u00A035' : `урока\u00A0${fresh[0] === '*' ? 31 : 35}`}.`); }
     }
-    if (flash ? setup.signs !== signsFor(done, setup.signs) : setup.ops.includes('-') && done < MINUS_LESSON) say.push(`Вычитание вы пройдёте в уроке ${MINUS_LESSON}, до него примеры будут только на сложение.`);
+    if (flash ? setup.signs !== signsFor(done, setup.signs) : setup.ops.includes('-') && done < MINUS_LESSON) say.push(`Вычитание вы пройдёте в уроке\u00A0${MINUS_LESSON}, до него примеры будут только на сложение.`);
     note.textContent = say.join(' ');
   };
   const group = <T,>(box: HTMLElement, list: [T, string][], now: T, pick: (v: T) => void) => list.forEach(([v, name]) => {
