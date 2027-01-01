@@ -1,0 +1,30 @@
+/* ---------- Урок ---------- */
+.say{min-height:146px;text-align:center;padding:0 4px}
+.say p{margin:0;font-size:19px;line-height:1.38;text-wrap:balance}
+.say .eq{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0 0 8px}
+.mini-acts{display:flex;justify-content:center;gap:10px;height:44px;margin-bottom:12px}
+.mini-acts button{height:40px;padding:0 16px;border-radius:20px;background:var(--soft);font-size:15px;font-weight:500}
+.mini-acts button[aria-pressed=true]{background:var(--pine);color:var(--on-pine)}
+
+/* Шпаргалка: меню из chess-coach */
+.sheet{position:absolute;inset:0;z-index:30;visibility:hidden;overflow:hidden}
+.sheet.shown{visibility:visible}
+.veil{position:absolute;inset:-48px;background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);opacity:0;transition:opacity 200ms ease-out}
+.bloom{position:absolute;width:2400px;height:2400px;left:-1168px;top:-1118px;background:radial-gradient(closest-side,var(--bg) 28%,color-mix(in srgb,var(--bg) 82%,transparent) 55%,transparent 78%);opacity:0;scale:.25;transition:opacity 200ms ease-out,scale 220ms var(--leave);pointer-events:none}
+.sheet .in{position:absolute;inset:0;padding:58px 20px 36px;display:flex;flex-direction:column}
+.fx{flex:1;margin:0 -20px;padding:0 24px 20px}
+.unfold{opacity:0;filter:blur(8px);translate:0 calc(min(var(--i),14)*-1.1rem - .75rem);transition:opacity 160ms ease-out,filter 180ms ease-out,translate 200ms var(--leave)}
+.unfold>*{translate:-2.5rem 0;transition:translate 200ms var(--leave)}
+.open .veil{opacity:1;transition:opacity 320ms ease-out}
+.open .bloom{opacity:1;scale:1;transition:opacity 280ms ease-out,scale 420ms var(--out)}
+.open .unfold{opacity:1;filter:none;translate:none;transition:opacity 260ms ease-out,filter 300ms ease-out,translate 360ms var(--out);transition-delay:calc(min(var(--i),14)*22ms)}
+.open .unfold>*{translate:none;transition:translate 360ms var(--glide) calc(min(var(--i),14)*22ms)}
+.f2{display:grid;grid-template-columns:1fr 1fr;height:35px;align-items:center;font-size:18px;font-weight:600}
+.f2.t{height:46px;align-items:end;padding-bottom:6px;font-size:15px;color:var(--dim)}
+.menu{display:grid;width:20px;gap:4px}
+.menu i{height:2px;border-radius:1px;background:currentColor;transition:translate 200ms var(--out),rotate 200ms var(--out),scale 200ms var(--out),opacity 120ms}
+.open .menu i{transition-duration:380ms}
+.open .menu i:nth-child(1){translate:0 6px;rotate:45deg}
+.open .menu i:nth-child(2){scale:0 1;opacity:0}
+.open .menu i:nth-child(3){translate:0 -6px;rotate:-45deg}
+

@@ -1,0 +1,5 @@
+node_modules/
+mockup/
+.DS_Store
+*.log
+.claude/

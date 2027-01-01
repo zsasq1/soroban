@@ -1,0 +1,52 @@
+/* Мелочи, общие для всех экранов */
+import { MINUS } from './course.ts';
+export { MINUS };
+
+export const el = <T extends HTMLElement = HTMLElement>(html: string): T => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as T; };
+export const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string): T => { const x = root.querySelector<T>(sel); if (!x) throw new Error('Нет элемента ' + sel); return x; };
+
+const svg = (w: number, h: number, vb: string, body: string, sw = 2, cls = '') => `<svg ${cls ? `class="${cls}" ` : ''}width="${w}" height="${h}" viewBox="0 0 ${vb}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+export const icon = {
+  check: svg(15, 15, '16 16', '<path d="M3 8.6 6.6 12 13 4.6"/>', 2.4),
+  tick: svg(36, 36, '16 16', '<path d="M3 8.6 6.6 12 13 4.6"/>'),
+  chev: svg(9, 15, '9 15', '<path d="m1.5 1.5 6 6-6 6"/>', 2, 'chev'),
+  x: svg(18, 18, '18 18', '<path d="M3 3l12 12M15 3 3 15"/>', 2.2),
+  del: svg(31, 24, '31 24', '<path d="M10 2h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H10L2 12Z"/><path d="m15 8.5 7 7m0-7-7 7"/>'),
+  arrow: svg(22, 14, '22 14', '<path d="M2 7h18M14.500 1.500 20 7l-5.500 5.500"/>', 2.2),
+  lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.500V8a1.500 1.500 0 0 1 1.500-1.500Zm1.800 0h5.400V5a2.700 2.700 0 0 0-5.400 0Z"/></svg>',
+};
+
+/** Столбик соробана вместо значка вкладки */
+export const mini = (v: number): string => {
+  let s = `<span class="mini" aria-hidden="true"><b></b><i class="${v >= 5 ? 'on' : ''}" style="top:${v >= 5 ? 5 : 0}px"></i>`;
+  for (let k = 0; k < 4; k++) { const on = k < v % 5; s += `<i class="${on ? 'on' : ''}" style="top:${(12.6 + (k + (on ? 0 : 1)) * 4.2).toFixed(1)}px;height:3.4px"></i>`; }
+  return s + '</span>';
+};
+
+/** Верхняя строка внутреннего экрана. data-close и data-sheet обрабатывает app.ts */
+export const topBar = ({ progress, sheet, close = true }: { progress?: number; sheet?: boolean; close?: boolean } = {}): string =>
+  `<div class="top">${sheet ? '<button class="round" data-sheet aria-label="Формулы"><span class="menu"><i></i><i></i><i></i></span></button>' : '<span style="width:10px"></span>'}` +
+  (progress === undefined ? '<span style="flex:1"></span>' : `<span class="track" role="progressbar" aria-label="Пройдено" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress * 100)}"><i style="transform:scaleX(${progress})"></i></span>`) +
+  (close ? `<button class="round" data-close aria-label="Закрыть">${icon.x}</button>` : '<span style="width:44px"></span>') + '</div>';
+export const setProgress = (root: ParentNode, x: number): void => { const t = $(root, '.track'); t.setAttribute('aria-valuenow', String(Math.round(x * 100))); $(t, 'i').style.transform = `scaleX(${x})`; };
+
+/** 2 708, −12 */
+export const num = (n: number): string => (n < 0 ? MINUS : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, '\u00A0');
+/** 47 + 38 − 6 */
+export const expr = (terms: readonly number[]): string => terms.map((t, i) => i ? `${t < 0 ? MINUS : '+'}\u00A0${num(Math.abs(t))}` : num(t)).join(' ');
+/** 4200 → «4,2» */
+export const sec = (ms: number): string => (Math.round(ms / 100) / 10).toFixed(1).replace('.', ',').replace(',0', '');
+/** plural(5, 'день', 'дня', 'дней') → «дней» */
+export const plural = (n: number, one: string, few: string, many: string): string => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many; };
+
+/** Время экрана. После end() ни одно ожидание не продолжится: показ не «догонит» пользователя на другом экране */
+export class Life {
+  private alive = true;
+  get on(): boolean { return this.alive; }
+  sleep(ms: number): Promise<void> { return new Promise((ok) => setTimeout(() => { if (this.alive) ok(); }, ms)); }
+  /** вызывать fn(мс с начала) каждый кадр, пока не пройдёт total или fn не вернёт true */
+  frames(total: number, fn: (ms: number) => boolean | void): Promise<void> {
+    return new Promise((ok) => { const t0 = performance.now(); const tick = () => { if (!this.alive) return; const d = performance.now() - t0; if (d >= total || fn(d)) return ok(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  }
+  end(): void { this.alive = false; }
+}

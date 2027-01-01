@@ -1,0 +1,95 @@
+/* Основа: цвета, шрифт, общие кнопки, списки, экраны. Утверждено в макете */
+:root{
+  color-scheme:light dark;
+  --bg:#ECEFF1;--card:#fff;--ink:#000;--dim:#5A656B;--line:rgba(18,34,40,.11);--opt:#fff;
+  --pine:#1D5A41;--on-pine:#fff;--key:#fff;--key-hit:#C3CCD1;--bad:#B3261E;--soft:#D9DFE2;
+  --frame1:#68432D;--frame2:#3F2616;--rod:#B08C66;--beam1:#7B523A;--beam2:#4A2D1B;
+  --out:cubic-bezier(.22,1,.36,1);--glide:cubic-bezier(.32,.72,0,1);--leave:cubic-bezier(.5,0,.75,0);
+  --pt:max(env(safe-area-inset-top),14px);--pb:max(env(safe-area-inset-bottom),16px);
+  --side:max(20px,env(safe-area-inset-left),env(safe-area-inset-right));--tabs:calc(62px + var(--pb));
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--card:#191C1E;--ink:#fff;--dim:#98A3A8;--line:rgba(255,255,255,.13);--opt:#4A5054;
+  --pine:#6CC29A;--on-pine:#00170D;--key:#26292C;--key-hit:#5B6266;--bad:#FF8C82;--soft:#2A2E31;
+  --frame1:#85583C;--frame2:#563520;--rod:#B8946E;--beam1:#9A6A4A;--beam2:#64402A;
+}}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg)}
+body{color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  -webkit-text-size-adjust:100%;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+button,input{font:inherit;color:inherit}
+button{border:0;padding:0;background:none;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+#app{position:fixed;inset:0;overflow:hidden;isolation:isolate}
+.screen{position:absolute;inset:0;padding:var(--pt) var(--side) 0;display:flex;flex-direction:column}
+.tab{padding-bottom:calc(var(--tabs) + 10px)}
+.tab.scroll{display:block}
+.tab.scroll,.scrolls{overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar,.scrolls::-webkit-scrollbar{display:none}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;font-weight:700;margin:6px 0 22px}
+h3{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px;padding:0 4px}
+.dim{color:var(--dim)}
+.foot{margin-top:auto}
+.line .grow,.row .grow,.big .grow{flex:1;min-width:0}
+.cap{display:block;width:100%;height:56px;border-radius:28px;background:var(--pine);color:var(--on-pine);font-size:17px;font-weight:600;text-align:center;transition:transform 120ms var(--out);flex:none}
+.cap:active{transform:scale(.97)}
+.cap.quiet{background:var(--soft);color:var(--ink)}
+.txt{height:48px;font-size:17px;font-weight:600;color:var(--pine);width:100%;text-align:center}
+.round{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;flex:none}
+
+/* Панель разделов */
+.tabs{position:absolute;z-index:10;left:0;right:0;bottom:0;height:var(--tabs);padding:6px 14px 0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg)}
+.tabs button{display:flex;flex-direction:column;align-items:center;gap:5px;height:56px;font-size:11px;font-weight:500;color:var(--dim)}
+.tabs button[aria-current=page]{color:var(--ink);font-weight:600}
+.mini{position:relative;display:block;width:22px;height:33px}
+.mini::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:currentColor;opacity:.28}
+.mini b{position:absolute;left:0;right:0;top:10px;height:2px;background:currentColor;opacity:.55}
+.mini i{position:absolute;left:1px;width:20px;height:4px;border-radius:2px;background:currentColor;opacity:.4}
+.mini i.on{opacity:1}
+[aria-current=page] .mini i.on{background:var(--pine)}
+
+/* ---------- Списки ---------- */
+.group{background:var(--card);border-radius:20px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 16px;text-align:left;position:relative}
+.row+.row::before{content:"";position:absolute;left:50px;right:0;top:0;height:1px;background:var(--line)}
+.group.plain .row+.row::before{left:16px}
+.row .n{width:22px;text-align:right;color:var(--dim);flex:none}
+.row.lock{color:var(--dim)}
+.row.here{font-weight:600}
+.row small{display:block;font-size:14px;color:var(--dim);font-weight:400}
+.chev{color:var(--dim);flex:none}
+
+.opts{display:flex;background:var(--soft);border-radius:22px;padding:3px;margin-bottom:8px}
+.opts button{flex:1;height:44px;border-radius:20px;font-size:15px;font-weight:500}
+.opts button[aria-pressed=true]{font-weight:600}
+.opts button[aria-pressed=true]{background:var(--opt)}
+
+/* ---------- Внутренние экраны ---------- */
+.full{background:var(--bg);z-index:20;padding-bottom:calc(var(--pb) + 8px)}
+.full.overlay{z-index:22}
+.plate{position:absolute;inset:0;z-index:19;background:var(--card);transform-origin:0 0}
+.top{display:flex;align-items:center;gap:10px;margin:0 -10px;height:48px;flex:none}
+.top .track{flex:1;height:4px;border-radius:2px;background:var(--soft);overflow:hidden}
+.top .track i{display:block;height:100%;background:var(--pine);border-radius:2px;transform-origin:0 50%;transition:transform 300ms var(--out)}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0}
+/* Каскад: вниз едет строка, вправо её содержимое */
+.cascade>*{animation:unfold 360ms var(--out) calc(min(var(--i,0),12)*22ms) backwards}
+.cascade>*>*{animation:unfold-in 360ms var(--glide) calc(min(var(--i,0),12)*22ms) backwards}
+@keyframes unfold{from{opacity:0;filter:blur(8px);translate:0 calc(min(var(--i,0),8)*-1.1rem - .75rem)}}
+@keyframes unfold-in{from{translate:-2.5rem 0}}
+@keyframes reveal{from{opacity:0;filter:blur(10px);transform:translateX(-10px)}}
+@keyframes swap{from{opacity:0}}
+@keyframes appear{from{opacity:0}}
+html.calm *,html.calm *::before,html.calm *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important}}
+@media (hover:hover){.row[data-go]:hover,.row:is(button):not(:disabled):hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}.cap:hover{filter:brightness(1.06)}}
+
+/* ---------- Mac и широкий экран ---------- */
+@media (min-width:900px){
+  .tab{padding-left:calc(50vw - 300px);padding-right:calc(50vw - 300px);padding-top:34px}
+  .tabs{padding-left:calc(50vw - 260px);padding-right:calc(50vw - 260px)}
+  .full{padding-left:max(40px,calc(50vw - 560px));padding-right:max(40px,calc(50vw - 560px));padding-top:24px}
+}
+.body.quiet .cascade>*,.body.quiet .cascade>*>*{animation:none}

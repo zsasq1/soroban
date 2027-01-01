@@ -1,0 +1,43 @@
+/* Примеры */
+.sum{font-size:60px;font-weight:600;letter-spacing:-.03em;line-height:1.1;text-align:center}
+.ans{position:relative;display:flex;justify-content:center;gap:26px;min-height:76px;margin-top:12px;font-size:60px;font-weight:600;letter-spacing:-.03em;line-height:76px}
+.ans .mine{position:relative;min-width:56px;text-align:center}
+.ans .mine:empty::before{content:"";position:absolute;left:50%;top:14px;width:3px;height:48px;margin-left:-1px;border-radius:2px;background:var(--pine);animation:blink 1.1s steps(2,jump-none) infinite}
+.ans.good .mine{color:var(--pine)}
+.ans .tick{position:absolute;line-height:0;left:calc(50% + 52px);top:20px;color:var(--pine);opacity:0;transform:scale(.8)}
+.ans.good .tick{opacity:1;transform:none;transition:opacity 120ms ease,transform 180ms var(--out)}
+.ans .mine::after{content:"";position:absolute;left:-5px;right:-5px;top:50%;height:5px;margin-top:-1px;border-radius:3px;background:var(--bad);transform:scaleX(0);transform-origin:0 50%;transition:transform 260ms var(--out)}
+.ans.wrong .mine{color:var(--dim)}
+.ans.wrong .mine::after{transform:none}
+.ans .right{display:none}
+.ans.wrong .right{display:block;animation:reveal 360ms var(--out) 160ms backwards}
+.pad{display:grid;grid-template-columns:repeat(3,78px);justify-content:center;gap:12px 24px;flex:none}
+.pad button{width:78px;height:78px;border-radius:50%;background:var(--key);font-size:33px;display:grid;place-items:center;touch-action:manipulation;transition:background-color 320ms ease}
+.pad button.hit{background:var(--key-hit);transition-duration:0s}
+.pad .del{background:none}
+.pad .ok{background:var(--pine);color:var(--on-pine)}
+.pad .ok.hit{background:var(--pine);opacity:.7}
+.swap{animation:swap 160ms ease backwards}
+.up-in{animation:upin 300ms var(--glide) backwards}
+.under{height:348px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;flex:none}
+
+/* Вспышки */
+.flash{display:grid;place-items:center;position:absolute;inset:0;font-weight:600;letter-spacing:-.04em}
+.lamps{display:flex;gap:18px}
+.lamps i{width:16px;height:16px;border-radius:50%;background:var(--ink);transition:opacity 120ms ease}
+.lamps i.off{opacity:.14}
+.tempo{display:flex;align-items:baseline;gap:12px;font-size:28px;font-weight:600}
+.flip{display:inline-block;animation:flip 360ms var(--out) 260ms backwards}
+
+/* Итоги */
+.res .huge{font-size:76px;font-weight:700;letter-spacing:-.045em;line-height:1}
+.res .huge small{font-size:34px;letter-spacing:-.02em;color:var(--dim);font-weight:600}
+.res>div{margin-bottom:20px}
+.res .mid2{font-size:22px;font-weight:600;letter-spacing:-.01em}
+
+.big{display:flex;align-items:center;gap:16px;width:100%;min-height:112px;padding:0 20px;background:var(--card);border-radius:26px;text-align:left;margin-bottom:12px}
+.big strong{display:block;font-size:24px;letter-spacing:-.015em;font-weight:700}
+.big small{font-size:15px;color:var(--dim)}
+@keyframes upin{from{transform:translateY(110%)}}
+@keyframes flip{from{opacity:0;transform:translateY(70%);filter:blur(6px)}}
+@keyframes blink{from{opacity:1}to{opacity:0}}
