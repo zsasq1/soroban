@@ -9,6 +9,8 @@
 .tall i{text-align:left}
 .tall b{text-align:right}
 .ans{--h:76px;position:relative;display:flex;justify-content:center;gap:26px;height:var(--h);margin-top:12px;font-size:min(var(--max),96cqw/var(--em,4));font-weight:600;letter-spacing:-.03em;line-height:var(--h);white-space:nowrap;flex:none}
+/* черта под столбиком, как на бумаге: ответ не спутать со слагаемым */
+.long .ans::before{content:"";position:absolute;left:50%;top:-4px;width:2.7em;height:2px;margin-left:-1.35em;border-radius:1px;background:var(--dim);opacity:.45}
 .long .ans{--h:clamp(48px,26cqh,var(--tall,76px));margin-top:6px;font-size:min(var(--max),var(--h)*.86,96cqw/var(--em,4))}
 .ans .given{position:relative;min-width:56px;text-align:center}
 .ans .mine{position:relative;display:block}
