@@ -43,18 +43,31 @@ h3{font-size:15px;font-weight:600;color:var(--dim);margin:22px 0 8px;padding:0 4
 .tabs{position:absolute;z-index:10;left:0;right:0;bottom:0;height:var(--tabs);padding:6px 14px 0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg)}
 .tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;height:66px;font-size:11px;font-weight:500;color:var(--dim)}
 .tabs button[aria-current=page]{color:var(--ink);font-weight:600}
-/* объёмный столбик соробана на 1–4; картинки рисует tools/tabs.py: сверху дерево, снизу выбранная вкладка */
-.mini{position:relative;width:30px;height:44px}
-.mini::before,.mini::after{content:"";position:absolute;inset:0;background:url(../assets/tabs-light.webp) calc(var(--v)*100%/3) 0/400% 200%}
-.mini::after{background-position-y:100%;opacity:0;transition:opacity 160ms ease}
-[aria-current=page] .mini::after{opacity:1}
-@media (prefers-color-scheme:dark){.mini::before,.mini::after{background-image:url(../assets/tabs-dark.webp)}}
+/* Объёмный столбик соробана на 1–4. Части рисует tools/tabs.py: спица, косточки --k сверху вниз, планка с верхней косточкой.
+   Палец сбрасывает столбик (data-down), отпущенный он набирает своё число заново: косточки по одной встают к планке и зеленеют */
+.mini{position:relative;flex:none;width:30px;height:44px;transition:transform 320ms var(--out)}
+.mini::before,.mini::after,.mini b,.mini b::before,.mini b::after{content:"";position:absolute;background:url(../assets/tabs-light.webp) 0 0/56px 44px}
+.mini::before{left:14px;top:0;width:2px;height:44px;background-position:-54px 0}
+.mini::after{left:0;top:0;width:30px;height:18px}
+.mini b{--t:calc(var(--k)*60ms);left:4px;top:13px;width:22px;height:11px;background-position:-31px -11px;transform:translateY(calc(var(--k)*5px + 5px));transition:transform 300ms var(--glide) var(--t)}
+.mini b.lone{background-position-y:0}
+.mini b.on{transform:translateY(calc(var(--k)*5px))}
+.mini b::before,.mini b::after{inset:0;opacity:0;transition:opacity 160ms ease var(--t)}
+.mini b::before{background-position:-31px -22px}
+.mini b::after{background-position:-31px -33px}
+.mini b.on::before,[aria-current=page] .mini b.on::after{opacity:1}
+[aria-current=page] .mini b.on::after{transition-delay:calc(var(--t) + 50ms)}
+.mini[data-down]{transform:scale(.9)}
+.mini[data-down] b.on{transform:translateY(calc(var(--k)*5px + 5px))}
+.mini[data-down] b.on::before,.mini[data-down] b.on::after{opacity:0;transition-delay:0s}
+.mini[data-down],.mini[data-down] b,.mini[data-down] b::before,.mini[data-down] b::after{transition-duration:110ms;transition-delay:0s}
+@media (prefers-color-scheme:dark){.mini::before,.mini::after,.mini b,.mini b::before,.mini b::after{background-image:url(../assets/tabs-dark.webp)}}
 /* телефон набок: подпись справа от столбика, панель ниже */
 @media (min-width:640px) and (max-height:500px){
   :root{--tabs:calc(44px + var(--pb))}
   .tabs{padding-top:2px}
   .tabs button{flex-direction:row;justify-content:center;gap:10px;height:42px;font-size:13px}
-  .mini{width:27px;height:40px}
+  .mini{margin:-2px -1px;scale:.91}
 }
 
 /* ---------- Списки ---------- */

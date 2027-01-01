@@ -1,5 +1,7 @@
 """Значки вкладок: трёхмерный столбик соробана, посчитанный трассировкой. Нужны numpy и Pillow.
-python tools/tabs.py src/assets — пишет tabs-light.webp и tabs-dark.webp: 4 значка в ряд, сверху дерево, снизу выбранная вкладка"""
+python tools/tabs.py src/assets — пишет tabs-light.webp и tabs-dark.webp. В каждой части одного столбика, чтобы косточки могли ездить:
+планка с верхней косточкой 90×132, справа четыре косточки 66×33 (свободная, в стопке, прижатая, зелёная) и спица 6×132.
+Между частями пустые 3 точки: при уменьшении соседняя часть не проступает у края"""
 import sys
 from multiprocessing import Pool
 import numpy as np
@@ -31,16 +33,18 @@ def layout(v):
     return earth + [BEAM + GAP + T / 2], [i < v for i in range(4)] + [False]
 
 LOW, HIGH = -(BEAM + 4 * T + GAP + TAIL), BEAM + T + GAP + TAIL
-def scene(p, ys):
+def scene(p, ys, rod=(LOW, HIGH)):
     d = [bead(p, y) for y in ys]
-    d.append(np.maximum(np.hypot(p[..., 0], p[..., 2]) - .085, np.abs(p[..., 1] - (LOW + HIGH) / 2) - (HIGH - LOW) / 2))
+    d.append(np.maximum(np.hypot(p[..., 0], p[..., 2]) - .085, np.abs(p[..., 1] - sum(rod) / 2) - (rod[1] - rod[0]) / 2))
     d.append(box(p, np.zeros(3), (1.14, BEAM, .34), .045))
     return np.stack(d, -1)
 
-def render(v, active, pal, size=(W, H), ss=SS, at=0.0):
-    """at — на сколько сдвинуть взгляд вверх"""
+def render(v, active, pal, size=(W, H), ss=SS, at=0.0, show=range(7), rod=(LOW, HIGH), bare=False):
+    """at — на сколько сдвинуть взгляд вверх; show и rod — какие части и какой кусок спицы рисовать (тени падают от всех); bare — без косточек"""
+    show = list(show); part = lambda p: scene(p, ys, rod)[..., show]
     (W, H), SS = size, ss
     ys, on = layout(v)
+    if bare: ys = [99] * 5
     f = np.array([np.sin(YAW) * np.cos(TILT), -np.sin(TILT), -np.cos(YAW) * np.cos(TILT)])
     right = norm(np.cross(f, [0, 1, 0])); up = np.cross(right, f)
     scale = pal['unit'] * SS
@@ -49,11 +53,11 @@ def render(v, active, pal, size=(W, H), ss=SS, at=0.0):
     o = (mid - f * 6 + x[..., None] * right + y[..., None] * up).reshape(-1, 3)
     t, live = np.zeros(len(o)), np.arange(len(o)); hit = np.zeros(len(o), bool)
     for _ in range(150):
-        d = scene(o[live] + f * t[live, None], ys).min(-1); t[live] += d
+        d = part(o[live] + f * t[live, None]).min(-1); t[live] += d
         done = d < .003; hit[live[done]] = True; live = live[~done & (t[live] < 12)]
         if not len(live): break
-    p = o[hit] + f * t[hit, None]; what = scene(p, ys).argmin(-1)
-    e = .004; n = norm(np.stack([scene(p + e * a, ys).min(-1) - scene(p - e * a, ys).min(-1) for a in np.eye(3)], -1))
+    p = o[hit] + f * t[hit, None]; what = np.array(show)[part(p).argmin(-1)]
+    e = .004; n = norm(np.stack([part(p + e * a).min(-1) - part(p - e * a).min(-1) for a in np.eye(3)], -1))
     def shadow(l, k):
         s, q = np.ones(len(p)), np.full(len(p), .04)
         for _ in range(26):
@@ -85,13 +89,23 @@ def render(v, active, pal, size=(W, H), ss=SS, at=0.0):
     rgb = np.clip(out[..., :3] / np.maximum(al, 1e-6), 0, None); rgb = rgb / (1 + .12 * rgb)
     return Image.fromarray((np.clip(np.concatenate([np.clip(rgb, 0, 1) ** (1 / 2.2), al], -1), 0, 1) * 255 + .5).astype('uint8'), 'RGBA')
 
+UNIT = 15 / (T * np.cos(TILT))  # толщина косточки ровно 5 точек экрана: ход без дробных пикселей
 PAL = {
-    'light': dict(unit=29.5, wood='#714A35', frame='#54362A', rod='#B08C66', edge='#C0906B', pine='#1F6B4C', key=1.3, sky=.42, gloss=.75, rim=.5),
-    'dark': dict(unit=29.5, wood='#936547', frame='#73503C', rod='#B8946E', edge='#E0B18A', pine='#45A67B', key=1.25, sky=.40, gloss=.7, rim=.6),
+    'light': dict(unit=UNIT, wood='#714A35', frame='#54362A', rod='#B08C66', edge='#C0906B', pine='#1F6B4C', key=1.3, sky=.42, gloss=.75, rim=.5),
+    'dark': dict(unit=UNIT, wood='#936547', frame='#73503C', rod='#B8946E', edge='#E0B18A', pine='#45A67B', key=1.25, sky=.40, gloss=.7, rim=.6),
 }
+def cell(v, active, pal, i):
+    """косточка i столбика v с коротким кусочком спицы сверху"""
+    y = layout(v)[0][i]; im = render(v, active, pal, show=(i, 5), rod=(y, y + T / 2 + .14))
+    top = 39 + 15 * (i + (i >= v)); return im.crop((12, top, 78, top + 33))
+
 if __name__ == '__main__':
     for name, pal in PAL.items():
-        sheet = Image.new('RGBA', (W * 4, H * 2))
-        with Pool(6) as pool: done = pool.starmap(render, [(v, on, pal) for on in (False, True) for v in range(1, 5)])
-        for i, im in enumerate(done): sheet.paste(im, (W * (i % 4), H * (i // 4)))
-        sheet.save(f'{sys.argv[1]}/tabs-{name}.webp', quality=75, method=6, alpha_quality=70)
+        sheet = Image.new('RGBA', (168, H))
+        with Pool(6) as pool:
+            frame = pool.apply_async(render, (2, False, pal), dict(show=(4, 5, 6), rod=(0, HIGH)))
+            rod = pool.apply_async(render, (2, False, pal), dict(show=(5,), bare=True))
+            beads = pool.starmap(cell, [(1, False, pal, 1), (1, False, pal, 2), (3, False, pal, 1), (3, True, pal, 1)])
+            sheet.paste(frame.get(), (0, 0)); sheet.paste(rod.get().crop((42, 0, 48, H)), (162, 0))
+        for i, im in enumerate(beads): sheet.paste(im, (93, 33 * i))
+        sheet.save(f'{sys.argv[1]}/tabs-{name}.webp', quality=80, method=6, alpha_quality=80)

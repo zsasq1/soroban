@@ -16,6 +16,18 @@ export const icon = {
   lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.500V8a1.500 1.500 0 0 1 1.500-1.500Zm1.800 0h5.400V5a2.700 2.700 0 0 0-5.400 0Z"/></svg>',
 };
 
+/** Значок вкладки: столбик соробана, на котором набрано v. Рисуется снизу вверх: верхняя косточка ближе к глазу */
+export const mini = (v: number): string => `<i class="mini" aria-hidden="true">${[3, 2, 1, 0].map((k) => `<b class="${k < v ? 'on' : k === v ? 'lone' : ''}" style="--k:${k}"></b>`).join('')}</i>`;
+/** Нажатый значок сбрасывает косточки, отпущенный набирает число. Короткое касание держим до конца сброса, иначе ход не разглядеть */
+export const pressMini = (bar: HTMLElement, calm: () => boolean): void => {
+  bar.addEventListener('pointerdown', (e) => {
+    const m = (e.target as Element).closest('button')?.querySelector<HTMLElement>('.mini'); if (!m || e.button || calm()) return;
+    const id = m.dataset.down = String(e.timeStamp), t0 = performance.now(), off = new AbortController();
+    const up = (): void => { off.abort(); setTimeout(() => { if (m.dataset.down === id) delete m.dataset.down; }, Math.max(0, 110 - performance.now() + t0)); };
+    for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, up, { signal: off.signal });
+  });
+};
+
 /** Верхняя строка внутреннего экрана. data-close и data-sheet обрабатывает app.ts */
 export const topBar = ({ progress, sheet, close = true }: { progress?: number; sheet?: boolean; close?: boolean } = {}): string =>
   `<div class="top">${sheet ? '<button class="round" data-sheet aria-label="Формулы"><span class="menu"><i></i><i></i><i></i></span></button>' : '<span style="width:10px"></span>'}` +

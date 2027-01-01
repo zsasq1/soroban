@@ -1,6 +1,6 @@
 /* Навигация: вкладки, внутренние экраны, разбор поверх, шпаргалка */
 import type { Nav, Route, Screen, Store, Tab } from './types.ts';
-import { $, el } from './ui.ts';
+import { $, el, mini, pressMini } from './ui.ts';
 import { createStore } from './store.ts';
 import { todayTab } from './screens/today.ts';
 import { meTab } from './screens/me.ts';
@@ -47,8 +47,8 @@ class App implements Nav {
 
   constructor(root: HTMLElement, store: Store) {
     this.root = root; this.store = store;
-    TABS.forEach(([id, name], i) => { const b = el(`<button data-tab="${id}"><i class="mini" style="--v:${i}" aria-hidden="true"></i><span>${name}</span></button>`); this.bar.append(b); });
-    root.replaceChildren(this.body, this.bar);
+    TABS.forEach(([id, name], i) => { const b = el(`<button data-tab="${id}">${mini(i + 1)}<span>${name}</span></button>`); this.bar.append(b); });
+    root.replaceChildren(this.body, this.bar); pressMini(this.bar, () => this.calm());
     root.addEventListener('click', (e) => {
       const t = (e.target as Element).closest<HTMLElement>('[data-tab],[data-close],[data-sheet],[data-unsheet],.veil'); if (!t) return;
       if (t.dataset.tab) this.tab(t.dataset.tab as Tab);
