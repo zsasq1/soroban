@@ -1,16 +1,23 @@
-/* Соробан */
-.ab{--r:12px;position:relative;padding:14px;border-radius:9px;touch-action:none;
+/* Соробан. --h — высота косточки, --w — ширина столбика (ставит abacus.ts), --n — сколько столбиков, --c — номер столбика */
+.ab{--h:45px;--w:92px;position:relative;flex:none;width:fit-content;padding:14px;border-radius:9px;touch-action:none;transition:opacity 300ms ease;
   background:linear-gradient(100deg,rgba(255,255,255,.07),transparent 30%,rgba(0,0,0,.14) 60%,rgba(255,255,255,.05)),linear-gradient(var(--frame1),var(--frame2));
   box-shadow:0 12px 26px -12px rgba(20,12,6,.5)}
-.ab-in{position:relative;background:var(--bg);overflow:hidden;border-radius:2px;box-shadow:inset 0 2px 5px rgba(0,0,0,.3)}
-.rod{position:absolute;top:0;bottom:0;width:4px;background:linear-gradient(90deg,#0002,transparent 30%,#0003),var(--rod)}
-.beam{position:absolute;left:0;right:0;background:linear-gradient(var(--beam1),var(--beam2));z-index:3}
-.beam i{position:absolute;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#F3E6D3}
-.bead{position:absolute;left:0;top:0;background-size:100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
+.ab-in{position:relative;width:calc(var(--w)*var(--n));height:calc(var(--h)*7 + 10px);background:var(--bg);overflow:hidden;border-radius:2px;box-shadow:inset 0 2px 5px rgba(0,0,0,.3)}
+.rod{position:absolute;top:0;bottom:0;left:calc(var(--w)*(var(--c) + .5) - 2px);width:4px;background:linear-gradient(90deg,#0002,transparent 30%,#0003),var(--rod)}
+.beam{position:absolute;left:0;right:0;top:calc(var(--h)*2);height:10px;background:linear-gradient(var(--beam1),var(--beam2));z-index:3}
+.beam i{position:absolute;top:50%;left:calc(var(--w)*(var(--c) + .5));width:4px;height:4px;margin:-2px;border-radius:50%;background:#F3E6D3}
+.bead{position:absolute;left:0;top:0;width:calc(var(--w) - 6px);height:calc(var(--h) - 1px);background:url(../assets/bead-light.svg) 0 0/100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
+@media (prefers-color-scheme:dark){.bead{background-image:url(../assets/bead-dark.svg)}}
+/* косточку держит палец: положение без перехода, яркость с переходом */
+.bead.held{transition-duration:0s,200ms}
+.ab.still .bead{transition:none}
 .hint .bead:not(.on){opacity:.42}
-.ab .labels{position:absolute;left:14px;right:14px;top:100%;display:flex;margin-top:10px;font-size:22px;font-weight:600}
-.ab .labels span{text-align:center}
+/* невидимый столбик поверх косточек: фокус с клавиатуры */
+.col{position:absolute;z-index:4;top:0;bottom:0;left:calc(var(--w)*var(--c));width:var(--w)}
+.col:focus-visible{outline-offset:-3px;border-radius:6px}
+.ab.touch{cursor:pointer}
+.ab .labels{position:absolute;left:14px;right:14px;top:100%;display:flex;margin-top:10px;font-size:22px;line-height:30px;font-weight:600;pointer-events:none}
+.ab .labels span{width:var(--w);text-align:center}
+.ab:has(>.labels){margin-bottom:40px}
 .hand3d{position:absolute;z-index:6;left:0;top:0;opacity:0;pointer-events:none;will-change:opacity;transition:opacity 240ms ease}
 .hand3d.up{opacity:.6}
-.bead{background-image:url(../assets/bead-light.svg)}
-@media (prefers-color-scheme:dark){.bead{background-image:url(../assets/bead-dark.svg)}}

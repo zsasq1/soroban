@@ -1,27 +1,77 @@
 /* ---------- Сегодня ---------- */
-.day{display:flex;flex-direction:column;gap:14px}
+.day{display:flex;flex-direction:column;gap:14px;padding-bottom:14px}
 .line{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:0 6px;text-align:left}
+.line>:last-child{text-align:right}
+.line .grow{flex:1 0 auto}
 .dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--dim);flex:none;display:grid;place-items:center}
 .dot.ok{border:0;background:var(--pine);color:var(--on-pine)}
 .now{display:block;width:100%;text-align:left;background:var(--card);border-radius:26px;padding:22px 22px 24px}
 .now>span{display:block}
 .now strong{display:block;font-size:30px;line-height:1.14;letter-spacing:-.02em;font-weight:700;margin:6px 0 20px}
 .now .eq{font-size:22px;font-weight:600}
-.streak{display:flex;align-items:baseline;gap:8px;padding:0 6px 16px}
+.day .rest{padding:14px 6px 0}
+.day .rest strong{display:block;font-size:30px;line-height:1.14;letter-spacing:-.02em;font-weight:700;margin-bottom:6px}
+.day .rest span{display:block}
+.streak{display:flex;align-items:baseline;gap:8px;min-height:54px;padding:0 6px 16px}
 .streak b{font-size:28px;font-weight:700;letter-spacing:-.02em}
+/* Приглашение на экран «Домой» */
+.today .lead{margin:0 4px 16px;text-wrap:pretty}
+.howto{margin:0 0 16px;padding:0;list-style:none;flex:none}
+.howto .row{align-items:baseline;padding:10px 16px}
+.howto .row .n{width:14px;text-align:left}
+.howto .row+.row::before{left:42px}
+.howto b{font-weight:600}
+.howto svg{vertical-align:-3px;margin-left:3px;color:var(--pine)}
+@media (max-height:620px){
+  .today h1{margin-bottom:10px}
+  .day{gap:8px}
+  .line{min-height:48px}
+  .now{padding:16px 20px 18px}
+  .now strong{font-size:26px;margin-bottom:12px}
+  .streak{min-height:44px;padding-bottom:8px}
+  .today .lead{margin-bottom:10px;font-size:15px}
+  .howto{margin-bottom:10px}
+  .howto .row{min-height:44px;padding-block:7px}
+  .today .txt{height:44px}
+}
 
 /* ---------- Я ---------- */
-.who{display:flex;align-items:baseline;justify-content:space-between}
+.who{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.who h1{margin-bottom:2px}
+.who .dim{white-space:nowrap}
+.me .goal{margin:0 0 18px}
 .chart{background:var(--card);border-radius:20px;padding:16px 16px 12px;margin-bottom:12px}
-.chart .head{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;color:var(--dim)}
-.chart .val{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
-.bars{display:grid;grid-template-columns:repeat(7,1fr);height:84px;margin-top:10px;border-bottom:1px solid var(--line)}
+.chart .head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:15px;color:var(--dim)}
+.chart .d{white-space:nowrap}
+.chart .val{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.chart .val.none span{font-size:22px;font-weight:600;line-height:41px}
+.chart .val small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--dim)}
+.chart .blank{margin:6px 0 6px;text-wrap:pretty}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);height:84px;margin:10px -4px 0;border-bottom:1px solid var(--line)}
 .bars button{position:relative;height:100%}
-.bars i{position:absolute;left:50%;bottom:0;width:22px;margin-left:-11px;border-radius:4px 4px 0 0;background:var(--pine);opacity:.38}
+/* min-height: день, когда всё мимо, отличается от дня без занятий */
+.bars i{position:absolute;left:50%;bottom:0;width:22px;min-height:3px;margin-left:-11px;border-radius:4px 4px 0 0;background:var(--pine);opacity:.38}
 .bars [aria-pressed=true] i{opacity:1}
-.days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:12px;color:var(--dim);margin-top:6px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:12px;color:var(--dim);margin:6px -4px 0}
+.days .on{color:var(--ink);font-weight:600}
 .sw{width:51px;height:31px;border-radius:16px;background:var(--soft);position:relative;flex:none;transition:background-color 200ms ease}
 .sw::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform 200ms var(--out)}
-.sw[aria-checked=true]{background:var(--pine)}
-.sw[aria-checked=true]::after{transform:translateX(20px)}
+[aria-checked=true] .sw{background:var(--pine)}
+[aria-checked=true] .sw::after{transform:translateX(20px)}
+.me .status{margin:10px 4px 0;min-height:1.35em;font-size:15px;text-wrap:pretty}
+.me .tiny{margin:14px 4px 6px;font-size:13px;color:var(--dim)}
+.me .tiny span{display:block}
 
+/* карточки графиков крупные: появляются без размытия */
+.cascade>.chart{animation-name:chart-in}
+@keyframes chart-in{from{opacity:0;translate:0 -1.2rem}}
+.cascade>.far,.cascade>.far>*{animation:none}
+
+/* Вопрос перед заменой прогресса */
+.ask{width:min(340px,calc(100vw - 40px));padding:24px 20px 10px;border:0;border-radius:26px;background:var(--card);color:var(--ink);text-align:center;outline:none}
+.ask::backdrop{background:rgba(0,0,0,.42)}
+.ask[open]{animation:ask 220ms var(--out)}
+.ask[open]::backdrop{animation:appear 200ms ease-out}
+.ask h2{margin:0 0 8px;font-size:22px;letter-spacing:-.015em}
+.ask p{margin:0 0 20px;text-wrap:balance}
+@keyframes ask{from{opacity:0;transform:scale(.96)}}

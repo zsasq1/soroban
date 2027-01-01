@@ -1,43 +1,141 @@
-/* Примеры */
+/* ---------- Пример и ответ ---------- */
+/* Блок .quiz занимает всю высоту, которую ему дали, и сам подбирает размер цифр: --em — ширина строки, --rows — строк в столбике */
 .sum{font-size:60px;font-weight:600;letter-spacing:-.03em;line-height:1.1;text-align:center}
-.ans{position:relative;display:flex;justify-content:center;gap:26px;min-height:76px;margin-top:12px;font-size:60px;font-weight:600;letter-spacing:-.03em;line-height:76px}
-.ans .mine{position:relative;min-width:56px;text-align:center}
-.ans .mine:empty::before{content:"";position:absolute;left:50%;top:14px;width:3px;height:48px;margin-left:-1px;border-radius:2px;background:var(--pine);animation:blink 1.1s steps(2,jump-none) infinite}
+.quiz{--max:60px;container:quiz/size;flex:1 1 auto;align-self:stretch;min-height:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.quiz .sum{font-size:min(var(--max),96cqw/var(--em));white-space:nowrap}
+.quiz .tall{display:flex;gap:.8em;line-height:1.14;--low:clamp(48px,26cqh,var(--tall,76px));font-size:clamp(24px,min((100cqh - var(--low) - 6px)/var(--rows)/1.14,96cqw/var(--em)),var(--max))}
+.tall .stack{display:grid;grid-template-columns:.95em auto;align-content:start}
+.tall i,.tall b{font:inherit;font-style:normal}
+.tall i{text-align:left}
+.tall b{text-align:right}
+.ans{--h:76px;position:relative;display:flex;justify-content:center;gap:26px;height:var(--h);margin-top:12px;font-size:min(var(--max),96cqw/var(--em,4));font-weight:600;letter-spacing:-.03em;line-height:var(--h);white-space:nowrap;flex:none}
+.long .ans{--h:clamp(48px,26cqh,var(--tall,76px));margin-top:6px;font-size:min(var(--max),var(--h)*.86,96cqw/var(--em,4))}
+.ans .given{position:relative;min-width:56px;text-align:center}
+.ans .mine{position:relative;display:block}
+.ans .mine:empty{height:100%}
+.ans .mine:empty::before{content:"";position:absolute;left:50%;top:50%;width:3px;height:.8em;margin:-.4em 0 0 -1px;border-radius:2px;background:var(--pine);animation:blink 1.1s steps(2,jump-none) infinite}
+html.calm .ans .mine:empty::before{animation:none}
+@media (prefers-reduced-motion:reduce){.ans .mine:empty::before{animation:none}}
 .ans.good .mine{color:var(--pine)}
-.ans .tick{position:absolute;line-height:0;left:calc(50% + 52px);top:20px;color:var(--pine);opacity:0;transform:scale(.8)}
+.ans .tick{position:absolute;line-height:0;left:calc(100% + 14px);top:50%;margin-top:-18px;color:var(--pine);opacity:0;transform:scale(.8)}
 .ans.good .tick{opacity:1;transform:none;transition:opacity 120ms ease,transform 180ms var(--out)}
-.ans .mine::after{content:"";position:absolute;left:-5px;right:-5px;top:50%;height:5px;margin-top:-1px;border-radius:3px;background:var(--bad);transform:scaleX(0);transform-origin:0 50%;transition:transform 260ms var(--out)}
+.ans .mine::after{content:"";position:absolute;left:-5px;right:-5px;top:50%;height:5px;margin-top:-1px;border-radius:3px;background:var(--bad);transform:scaleX(0);transform-origin:0 50%}
 .ans.wrong .mine{color:var(--dim)}
-.ans.wrong .mine::after{transform:none}
+.ans.wrong .mine::after{transform:none;transition:transform 260ms var(--out)}
 .ans .right{display:none}
 .ans.wrong .right{display:block;animation:reveal 360ms var(--out) 160ms backwards}
-.pad{display:grid;grid-template-columns:repeat(3,78px);justify-content:center;gap:12px 24px;flex:none}
-.pad button{width:78px;height:78px;border-radius:50%;background:var(--key);font-size:33px;display:grid;place-items:center;touch-action:manipulation;transition:background-color 320ms ease}
+/* вспышки: самого примера нет, ответ крупнее */
+.quiz.blind{--max:84px}
+.blind .ans{--h:104px;margin-top:0}
+/* мало места по высоте (рядом соробан урока): всё в одну строку */
+@container quiz (max-height:140px){
+  .quiz .sum,.quiz .ans{font-size:min(44px,58cqw/var(--em),100cqh/1.2)}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ---------- Панель цифр ---------- */
+/* на низком экране кнопки меньше, чтобы примеру осталось не меньше 230 px */
+.full{--k:clamp(52px,(100dvh - var(--pt) - var(--pb) - 286px)/4.46,78px);--gap:calc(var(--k)*.154)}
+.pad{display:grid;grid-template-columns:repeat(3,var(--k));justify-content:center;gap:var(--gap) 24px;flex:none;touch-action:none}
+.pad button{width:var(--k);height:var(--k);border-radius:50%;background:var(--key);font-size:calc(var(--k)*.423);display:grid;place-items:center;touch-action:none;transition:background-color 320ms ease}
 .pad button.hit{background:var(--key-hit);transition-duration:0s}
 .pad .del{background:none}
-.pad .ok{background:var(--pine);color:var(--on-pine)}
+.pad .ok{background:var(--pine);color:var(--on-pine);transition:opacity 320ms ease}
 .pad .ok.hit{background:var(--pine);opacity:.7}
+.under{height:calc(var(--k)*4 + var(--gap)*3);display:flex;flex-direction:column;justify-content:flex-end;gap:6px;flex:none}
+.choice{display:grid;gap:6px;width:100%}
 .swap{animation:swap 160ms ease backwards}
 .up-in{animation:upin 300ms var(--glide) backwards}
-.under{height:348px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;flex:none}
+.skip{height:44px;padding:0 6px 0 10px;font-size:15px;font-weight:600;color:var(--pine);flex:none}
 
-/* Вспышки */
-.flash{display:grid;place-items:center;position:absolute;inset:0;font-weight:600;letter-spacing:-.04em}
+/* ---------- Вспышки ---------- */
+.flash{position:absolute;inset:0;z-index:2;display:none;place-items:center;contain:strict;container-type:size;font-weight:600;letter-spacing:-.04em;line-height:1;touch-action:none}
+.flash>*{grid-area:1/1}
+/* число занимает около половины ширины экрана */
+.flash span{visibility:hidden;white-space:nowrap;font-size:min(48.7cqw,42cqh,54cqw/var(--em))}
+.flash span.on{visibility:visible}
 .lamps{display:flex;gap:18px}
 .lamps i{width:16px;height:16px;border-radius:50%;background:var(--ink);transition:opacity 120ms ease}
 .lamps i.off{opacity:.14}
+.between{position:absolute;inset:0;z-index:2;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 var(--side)}
+.vsp>.top{position:relative;z-index:3}
+.vsp[data-phase=show]>.top{visibility:hidden}
+.vsp[data-phase=show]>.flash{display:grid}
+.vsp:not([data-phase=ask])>:is(.mid,.under){display:none}
+.vsp:is([data-phase=between],[data-phase=halt])>.between{display:flex}
+.between .mid2{margin:0}
+.between .choice{position:absolute;left:var(--side);right:var(--side);bottom:calc(var(--pb) + 8px);width:auto}
 .tempo{display:flex;align-items:baseline;gap:12px;font-size:28px;font-weight:600}
 .flip{display:inline-block;animation:flip 360ms var(--out) 260ms backwards}
 
-/* Итоги */
-.res .huge{font-size:76px;font-weight:700;letter-spacing:-.045em;line-height:1}
+/* ---------- Итоги ---------- */
+.mid2{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.res{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:20px;padding-bottom:20px}
+.res::before{content:"";flex:0 40 48px;margin-bottom:-20px}
+.res>div{flex:none}
+.res .huge{display:block;margin:0;font-size:76px;font-weight:700;letter-spacing:-.045em;line-height:1}
 .res .huge small{font-size:34px;letter-spacing:-.02em;color:var(--dim);font-weight:600}
-.res>div{margin-bottom:20px}
-.res .mid2{font-size:22px;font-weight:600;letter-spacing:-.01em}
+.res .mid2,.res>div>span{display:block}
+.rec{font-weight:600;color:var(--pine)}
+.res>.list{flex:0 1 auto;min-height:66px;display:flex}
+.res .list .group{flex:1;overflow-y:auto}
+.why{color:var(--pine);font-weight:600;flex:none}
+.res .list.facts{flex:none}
+.ends{display:grid;gap:4px;flex:none}
 
+/* ---------- Разбор ---------- */
+.exp>.sum{font-size:clamp(24px,(100vw - 2*var(--side))/var(--em),40px);margin-bottom:10px;text-wrap:balance}
+.exp>.sum span{white-space:nowrap;transition:opacity 160ms ease}
+.exp>.sum b{font-weight:600;white-space:nowrap}
+.exp>.sum .dim{color:inherit;opacity:.38}
+.exp .mini-acts{margin:12px 0 0}
+.exp .mini-acts button:disabled{visibility:hidden}
+.exp .say{display:grid;min-height:124px;margin:12px 0 14px}
+.exp .say>*{grid-area:1/1}
+.exp .sizer{visibility:hidden}
+.exp .hint{margin-top:6px;font-size:17px}
+@media (max-height:620px){
+  .exp>.sum{margin-bottom:6px}
+  .exp .mini-acts{margin-top:8px;height:40px}
+  .exp .say{min-height:88px;margin:4px 0 10px}
+  .exp .say p{font-size:16px}
+  .exp .say .eq{font-size:25px;margin-bottom:4px}
+  .exp .cap{height:50px}
+}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
+.pair .cap:disabled{opacity:.4}
+
+/* ---------- Вкладка и экран перед стартом ---------- */
 .big{display:flex;align-items:center;gap:16px;width:100%;min-height:112px;padding:0 20px;background:var(--card);border-radius:26px;text-align:left;margin-bottom:12px}
 .big strong{display:block;font-size:24px;letter-spacing:-.015em;font-weight:700}
 .big small{font-size:15px;color:var(--dim)}
+.narrow>.note{margin:18px 4px;font-size:15px}
+.free>.sum{font-size:64px;height:76px;flex:none}
+
 @keyframes upin{from{transform:translateY(110%)}}
 @keyframes flip{from{opacity:0;transform:translateY(70%);filter:blur(6px)}}
 @keyframes blink{from{opacity:1}to{opacity:0}}
+
+/* ---------- Mac: слева пример или соробан, справа ввод ---------- */
+@media (min-width:900px),(min-width:640px) and (max-height:500px){
+  .full.split,.full.exp{display:grid;grid-template:48px minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr);column-gap:56px}
+  .full.exp{grid-template-rows:48px 1fr auto auto auto auto 1fr}
+  .exp>.mid{grid-area:2/1/-1/2}
+  .exp>.sum{grid-area:3/2;font-size:clamp(24px,min(44vw,500px)/var(--em),40px)}
+  .exp>.say{grid-area:4/2}
+  .exp>.mini-acts{grid-area:5/2;margin:12px 0 24px}
+  .exp>.pair{grid-area:6/2}
+  .full.split{--k:clamp(52px,(100dvh - 130px)/4.46,78px)}
+  .split>.top,.exp>.top{grid-column:1/-1}
+  .split>.under{align-self:center;justify-content:center;align-items:center}
+  .split .choice{max-width:340px}
+}
+@media (min-width:900px){
+  .quiz{--max:88px;--tall:104px}
+  .ans{--h:104px}
+  .quiz.blind{--max:112px}
+  .full.narrow{padding:max(24px,50dvh - 340px) calc(50vw - 300px)}
+  .narrow>.top{position:absolute;top:24px;right:max(40px,50vw - 560px)}
+  .between .choice{left:calc(50vw - 170px);right:calc(50vw - 170px)}
+  .free .cap{max-width:340px;margin:0 auto}
+}
