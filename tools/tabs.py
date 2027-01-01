@@ -37,13 +37,15 @@ def scene(p, ys):
     d.append(box(p, np.zeros(3), (1.14, BEAM, .34), .045))
     return np.stack(d, -1)
 
-def render(v, active, pal):
+def render(v, active, pal, size=(W, H), ss=SS, at=0.0):
+    """at — на сколько сдвинуть взгляд вверх"""
+    (W, H), SS = size, ss
     ys, on = layout(v)
     f = np.array([np.sin(YAW) * np.cos(TILT), -np.sin(TILT), -np.cos(YAW) * np.cos(TILT)])
     right = norm(np.cross(f, [0, 1, 0])); up = np.cross(right, f)
     scale = pal['unit'] * SS
     x, y = np.meshgrid((np.arange(W * SS) + .5 - W * SS / 2) / scale, (H * SS / 2 - np.arange(H * SS) - .5) / scale)
-    mid = np.array([0, (LOW + HIGH) / 2, 0])
+    mid = np.array([0, (LOW + HIGH) / 2, 0]) + up * at
     o = (mid - f * 6 + x[..., None] * right + y[..., None] * up).reshape(-1, 3)
     t, live = np.zeros(len(o)), np.arange(len(o)); hit = np.zeros(len(o), bool)
     for _ in range(150):
@@ -66,16 +68,18 @@ def render(v, active, pal):
     counted = np.isin(what, [i for i, x in enumerate(on) if x])
     base[isb & ~counted] *= .62                 # не прижатые к планке темнее: число видно сразу
     if active: base[counted] = hexc(pal['pine'])
-    edge = smooth(R - .05, R - .015, rr) * isb; rimc = base * 1.25 + hexc(pal['edge']) * .22; base = base + (rimc - base) * edge[:, None]
+    lip = pal.get('lip', .05); edge = smooth(R - lip, R - lip * .3, rr) * isb; rimc = base * 1.25 + hexc(pal['edge']) * .22; base = base + (rimc - base) * edge[:, None]
     base[what == 5] = hexc(pal['rod']); base[what >= 6] = hexc(pal['frame'])
     base *= (1 + np.where(counted & active, .04, .13) * grain)[:, None]
     key, fill = norm(np.array([-.55, .95, .75])), norm(np.array([.9, .25, .5]))
     view = -f; half = norm(key + view)
     dif = np.clip(n @ key, 0, 1) * (.25 + .75 * shadow(key, 9)); sky = .5 + .5 * n[:, 1]
     spec = (np.clip(n @ half, 0, 1) ** 60 + .22 * np.clip(n @ half, 0, 1) ** 12) * shadow(key, 9) * np.where(what == 5, .2, .55)
+    # лаковый блик от окна сзади сверху; виден только вблизи, вкладкам не нужен
+    window = norm(norm(np.array([-.50, .72, -.46])) + view); gloss = np.clip(n @ window, 0, 1) ** 26 * ao * np.where(what == 5, 0, pal.get('sheen', 0))
     rim = (1 - np.clip(n @ view, 0, 1)) ** 3
     c = base * (pal['key'] * dif[:, None] * np.array([1, .975, .94]) + (pal['sky'] * sky + .32 * np.clip(n @ fill, 0, 1))[:, None] * ao[:, None] * np.array([.94, .98, 1.05]))
-    c += (spec * pal['gloss'])[:, None] + base * (rim * ao * pal['rim'] + .30 * np.clip(-n[:, 1], 0, 1))[:, None]
+    c += (spec * pal['gloss'] + gloss)[:, None] + base * (rim * ao * pal['rim'] + .30 * np.clip(-n[:, 1], 0, 1))[:, None]
     out = np.zeros((len(o), 4)); out[hit, :3] = c; out[hit, 3] = 1
     out = out.reshape(H, SS, W, SS, 4).mean((1, 3)); al = out[..., 3:]
     rgb = np.clip(out[..., :3] / np.maximum(al, 1e-6), 0, None); rgb = rgb / (1 + .12 * rgb)
