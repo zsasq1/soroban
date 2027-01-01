@@ -1,4 +1,328 @@
-/* ЗАГОТОВКА. Субагент «Уроки» */
-import type { Nav, Route, Screen } from '../types.ts'; import { el, icon } from '../ui.ts';
-const plain = (t: string): Screen => ({ el: el(`<section class="screen full"><div class="top" style="justify-content:flex-end"><button class="round" data-close aria-label="Закрыть">${icon.x}</button></div><h1>${t}</h1></section>`) });
-export const lessonScreen = (_nav: Nav, r: Extract<Route, { id: 'lesson' }>): Screen => plain('Урок ' + r.n);
+/* Урок: показ → образы → косточки руками → бледнеющий соробан → зачёт; после несданного зачёта — работа над ошибками */
+import type { AbacusView, Answer, LessonDraft, LessonStage, Nav, Problem, Route, RuleId, Screen, SessionReport } from '../types.ts';
+import { createAbacus } from '../abacus.ts';
+import { LESSONS, lesson, rulesAfter } from '../course.ts';
+import { colsFor, problem } from '../engine.ts';
+import { lessonSpec, makeProblem, makeSet, readNumbers } from '../generator.ts';
+import { goalOf, lessonSize, lessonText, movesOf, showCols, type LessonStep } from '../lessons.ts';
+import { $, Life, el, expr, icon, num, setProgress, topBar } from '../ui.ts';
+import { Watch, createQuiz, emOf, type Quiz, type QuizEvents } from './pad.ts';
+import { secWords } from './train.ts';
+
+/** emOf считает все знаки шириной с цифру, а стрелка в «47 → 77 → 85» почти вдвое шире */
+const wideOf = (s: string): number => emOf(s) + 0.4 * (s.split('→').length - 1);
+
+const PASS = 0.9;
+/** до этого урока неактивные косточки бледнее: глаз учится смотреть на те, что у планки */
+const HINT = 11;
+
+/** Расположение: show — показ; hands — косточки на весь экран; side — соробан рядом с ответом; stack — над ответом (широкие числа); quiz — без соробана; text — переход; end — итог */
+type Lay = 'show' | 'hands' | 'side' | 'stack' | 'quiz' | 'text' | 'end';
+/** То, что сейчас под верхней строкой. Новый этап — новый View, внутри этапа соробан один и тот же */
+interface View { lay: Lay; nodes: HTMLElement[]; start?(): void; stop?(): void; key?(e: KeyboardEvent): boolean }
+
+const isEnter = (e: KeyboardEvent): boolean => e.key === 'Enter' && !(e.target instanceof HTMLButtonElement);
+const button = (name: string, cls: string, on: () => void): HTMLButtonElement => { const b = el<HTMLButtonElement>(`<button type="button" class="${cls}">${name}</button>`); b.addEventListener('click', on); return b; };
+/** Касание сразу после смены экрана — хвост двойного нажатия по прежней кнопке */
+const guard = (): (() => boolean) => { const t0 = performance.now(); return () => performance.now() - t0 > 300; };
+/** Стрелки на Mac: вверх и вниз двигают косточки, влево и вправо переводят на соседний столбик */
+const beadKeys = (ab: AbacusView, e: KeyboardEvent): boolean => {
+  const cols = [...ab.el.querySelectorAll<HTMLElement>('[role=slider]')]; if (!cols.length || !e.key.startsWith('Arrow')) return false;
+  const i = cols.indexOf(document.activeElement as HTMLElement), at = i < 0 ? cols.length - 1 : i, by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+  const c = cols[Math.min(cols.length - 1, Math.max(0, at + by))]!; c.focus();
+  if (!by && i < 0) c.dispatchEvent(new KeyboardEvent('keydown', { key: e.key }));
+  return true;
+};
+
+/** Пример или число набирает на соробане сам ученик. Договор тот же, что у createQuiz */
+const createBuild = (ab: AbacusView, e: QuizEvents): Quiz => {
+  const box = el('<div class="task"><div class="sum"></div><div class="note" role="status"></div></div>'), sum = $(box, '.sum'), note = $(box, '.note'), under = el('<div class="pair"></div>'), watch = new Watch();
+  let cur: Problem | null = null, state: 'off' | 'ask' | 'good' | 'wrong' = 'off', timer: ReturnType<typeof setTimeout> | undefined, ready = guard();
+  const from = (p: Problem): number => p.terms.length > 1 ? p.terms[0]! : 0;
+  const go = () => { clearTimeout(timer); state = 'off'; e.next(); };
+  const check = () => {
+    if (state !== 'ask' || !cur || !ready()) return;
+    const p = cur, given = ab.value, ok = given === p.answer, ms = Math.round(watch.ms); watch.pause(); ab.setTouch(false); ready = guard();
+    state = ok ? 'good' : 'wrong'; note.className = 'note ' + state;
+    if (ok) { note.innerHTML = `<span>${num(p.answer)}</span>${icon.tick}<span class="sr">, верно</span>`; timer = setTimeout(go, 500); }
+    else {
+      note.innerHTML = `<span>${p.terms.length > 1 ? `Верно <b>${num(p.answer)}</b>, у вас ${num(given)}` : `У вас ${num(given)}`}</span>`;
+      const safe = (f: () => void) => () => { if (ready()) f(); };
+      under.replaceChildren(...e.explain ? [button('Разобрать', 'cap quiet', safe(() => e.explain!(p, given)))] : [], button('Дальше', 'cap', safe(go)));
+    }
+    e.answer(p, given, ok, ms);
+  };
+  const again = () => { if (state === 'ask' && cur) ab.set(from(cur)); };
+  return {
+    el: box, under,
+    ask(p) {
+      clearTimeout(timer); cur = p; state = 'ask'; ready = guard(); ab.set(from(p)); ab.setTouch(true);
+      const t = expr(p.terms), line = el(`<div class="sum swap" style="--em:${emOf(t).toFixed(2)}">${t}</div>`); box.replaceChild(line, box.querySelector('.sum') ?? sum);
+      note.className = 'note'; note.textContent = '';
+      under.replaceChildren(button('Сначала', 'cap quiet', again), button('Готово', 'cap', check)); watch.start();
+    },
+    key(ev) {
+      if (isEnter(ev)) { if (!ev.repeat) { if (state === 'ask') check(); else if (state === 'wrong' && ready()) go(); } return true; }
+      return state === 'ask' && (ev.key === 'Backspace' || ev.key === 'Delete' ? (again(), true) : beadKeys(ab, ev));
+    },
+    stop() { clearTimeout(timer); state = 'off'; watch.end(); },
+  };
+};
+
+type Exercise = Exclude<LessonStage, 'show'>;
+const NEXT: Record<Exclude<LessonStage, 'test'>, Exercise> = { show: 'image', image: 'hands', hands: 'fade', fade: 'test', fix: 'test' };
+
+export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Screen => {
+  const { store } = nav, { n } = r, l = lesson(n), { steps, done: learned } = lessonText(n), size = lessonSize(n), read = l.kind === 'read', hint = n <= HINT;
+  const s = el(`<section class="screen full les" aria-label="Урок ${n}. ${l.title}">${topBar({ progress: 0, sheet: true })}</section>`), top = $(s, '.top'), sheet = $(top, '[data-sheet]');
+  let view: View | null = null, slow = true;
+  /** приёмы и числа, на которых сорвался зачёт */
+  let faults: RuleId[] = [], missed: number[] = [], fixed = false;
+
+  /* ---------- Полоса и черновик ---------- */
+  const order: [LessonStage, number][] = [['show', steps.length], ['image', size.image], ['hands', size.hands], ['fade', size.fade], ['test', size.test]], total = order.reduce((a, [, k]) => a + k, 0);
+  /** работа над ошибками занимает первую треть отрезка зачёта, повторный зачёт — остальное: полоса не бегает назад */
+  const bar = (stage: LessonStage, part: number): void => {
+    let from = 0; for (const [id, k] of order) { if (id === (stage === 'fix' ? 'test' : stage)) break; from += k; }
+    const whole = order.find(([id]) => id === (stage === 'fix' ? 'test' : stage))![1], x = Math.min(1, part);
+    setProgress(top, (from + whole * (stage === 'fix' ? x / 3 : stage === 'test' && fixed ? (1 + 2 * x) / 3 : x)) / total);
+  };
+  const save = (stage: LessonStage, step = 0, ok = 0, bad = 0, fade = 0): void => {
+    // повторяем старый урок, а новый начат: его место важнее
+    const { done, draft } = store.data; if (n <= done && draft && draft.n > done) return;
+    store.saveDraft({ n, stage, step, ok, bad, fade });
+  };
+
+  const open = (v: View, stage: LessonStage | null = null): void => {
+    view?.stop?.(); while (top.nextSibling) top.nextSibling.remove();
+    view = v; s.dataset.lay = v.lay; s.classList.toggle('split', v.lay === 'quiz');
+    // во время образов и зачёта подсмотреть нельзя
+    sheet.style.visibility = stage === 'image' || stage === 'test' ? 'hidden' : '';
+    s.append(...v.nodes); s.focus({ preventScroll: true }); v.start?.();
+  };
+  /** кнопки внизу экрана-перехода или итога; первая главная, её же нажимает Enter */
+  const ends = (...list: [name: string, on: () => void][]): { el: HTMLElement; key(e: KeyboardEvent): boolean } => {
+    const ready = guard(), box = el('<div class="ends"></div>'), first = list[0]![1];
+    list.forEach(([name, on], i) => box.append(button(name, i ? 'txt' : 'cap', () => { if (ready()) on(); })));
+    return { el: box, key(e) { if (!isEnter(e)) return false; if (!e.repeat && ready()) first(); return true; } };
+  };
+  const page = (title: string, text: string, foot: ReturnType<typeof ends>, more: Partial<View> = {}): View => ({ lay: 'text', nodes: [el(`<div class="mid say swap"><h2 class="eq">${title}</h2><p>${text}</p></div>`), foot.el], key: foot.key, ...more });
+
+  /* ---------- Переход между этапами ---------- */
+  const fixCount = (): number => (new Set(faults).size > 3 ? 8 : 6);
+  const WORDS: Record<Exercise, [title: string, text: () => string]> = {
+    image: ['Образы', () => 'Соробан покажется на секунду и исчезнет. Введите число, которое увидели.'],
+    hands: read ? ['Наберите числа', () => 'На экране число. Наберите его косточками и нажмите «Готово».'] : ['Считаем косточками', () => 'Первое число уже стоит на соробане. Остальное прибавьте или вычтите сами.'],
+    fade: read ? ['Читаем быстрее', () => 'Снова числа. С каждым верным ответом соробан виден всё меньше времени.'] : ['Считаем в уме', () => 'Двигайте косточки в воображении. С каждым верным ответом соробан бледнеет, пока не исчезнет.'],
+    test: ['Зачёт', () => read ? '10 чисел: одни прочитать, другие набрать. Нужно 9 верных.' : '10 примеров без соробана и без формул. Нужно 9 верных.'],
+    fix: ['Работа над ошибками', () => `${fixCount()} ${read ? 'чисел' : 'примеров'} на то, что не получилось. Потом новый зачёт.`],
+  };
+  const build = (stage: Exercise, d?: LessonDraft): View => stage === 'image' ? blinkView(stage, d) : stage === 'hands' ? handsView(d) : stage === 'fade' ? (read ? blinkView(stage, d) : padView(stage, d)) : read ? examView(stage, d) : padView(stage, d);
+  const intro = (stage: Exercise, d?: LessonDraft): void => {
+    const life = new Life(), [title, text] = WORDS[stage]; let ready: View | null = null;
+    save(stage, d?.step, d?.ok, d?.bad, d?.fade); bar(stage, 0);
+    // примеры и соробан следующего этапа готовим, пока человек читает
+    const make = (): View => ready ??= build(stage, d);
+    const foot = ends([d && (d.step || d.fade) ? 'Продолжить' : 'Начать', () => { const v = make(); ready = null; open(v, stage); }]);
+    open(page(title, text(), foot, { start() { void life.sleep(250).then(make); }, stop() { life.end(); ready?.stop?.(); } }));
+  };
+
+  /* ---------- 1. Показ ---------- */
+  const showView = (from: number): View => {
+    const life = new Life(), cols = showCols(n), ab = createAbacus({ cols, hint, labels: read, onchange: (v) => moved(v) });
+    const mid = el('<div class="mid"></div>'), acts = el('<div class="mini-acts"></div>'), say = el('<div class="say"><div class="now-step" aria-live="polite"></div></div>'), pair = el('<div class="pair"></div>'), now = $(say, '.now-step');
+    const back = button('Назад', 'cap quiet', () => go(-1)), next = button('Дальше', 'cap', () => go(1));
+    const html = (eq: string, text: string, ok = false): string => `<p class="eq${ok ? ' ok' : ''}" style="--em:${wideOf(eq).toFixed(2)}">${eq}</p><p>${text}</p>`, good = (x: LessonStep): string => html(`${num(goalOf(x))}, верно`, x.done ?? '', true);
+    // место под самый длинный текст урока занято заранее: между шагами соробан не сдвигается и не меняет размер
+    for (const x of steps) for (const t of [html(x.eq, x.text), ...(x.done ? [good(x)] : [])]) say.prepend(el(`<div class="sizer" aria-hidden="true">${t}</div>`));
+    mid.append(ab.el); pair.append(back, next);
+    /** turn меняется с каждым шагом и нажатием: прежний показ узнаёт по нему, что он больше не нужен */
+    let at = Math.min(from, steps.length - 1), turn = 0, made = 0, resets = 0;
+    const solved = new Set(Array.from({ length: at }, (_, i) => i)), cur = (): LessonStep => steps[at]!;
+    const text = (h: string) => now.replaceChildren(el(`<div class="swap">${h}</div>`));
+
+    const play = async (wait: number) => { const my = ++turn, x = cur(); ab.stop(); ab.set(x.at); await life.sleep(wait); if (my === turn) await ab.play(movesOf(x, cols), { slow, hand: true }); };
+    /** подсказка в задании: показали и вернули как было, дальше снова сам ученик */
+    const help = async () => {
+      const my = ++turn, x = cur(); ab.setTouch(false); ab.set(x.at);
+      await life.sleep(350); if (my !== turn || !await ab.play(movesOf(x, cols), { slow: true, hand: true })) return;
+      await life.sleep(900); if (my === turn) again();
+    };
+    const again = () => { turn++; made = 0; ab.set(cur().at); ab.setTouch(true); tryActs(); };
+    const tryActs = () => acts.replaceChildren(...ab.value === cur().at && !resets ? [] : [button('Сначала', '', () => { resets++; again(); })], ...resets > 1 || made > movesOf(cur(), cols).length + 4 ? [button('Показать', '', () => void help())] : []);
+    function moved(v: number): void {
+      const x = cur(); if (x.do !== 'try') return; made++;
+      if (v !== goalOf(x)) return tryActs();
+      turn++; solved.add(at); ab.setTouch(false); acts.replaceChildren(); text(good(x)); next.disabled = false;
+    }
+    const draw = () => {
+      const x = cur(); turn++; made = resets = 0; ab.stop(); text(html(x.eq, x.text)); ab.setTouch(x.do === 'try');
+      back.disabled = !at; next.disabled = x.do === 'try' && !solved.has(at); acts.replaceChildren();
+      if (x.do === 'show') {
+        const fast = button('Быстрее', '', () => { slow = !slow; fast.setAttribute('aria-pressed', String(!slow)); void play(150); }); fast.setAttribute('aria-pressed', String(!slow));
+        acts.append(button('Показать ещё раз', '', () => void play(150)), fast); void play(450);
+      } else ab.set(x.at);
+      save('show', at); bar('show', at / steps.length);
+    };
+    const go = (by: number) => { if (at + by < 0) return; if (at + by >= steps.length) return intro('image'); at += by; draw(); };
+    return {
+      lay: 'show', nodes: [mid, acts, say, pair], start: draw, stop() { turn++; life.end(); ab.stop(); ab.destroy(); },
+      key(e) {
+        if (cur().do === 'try' && (/Up|Down/.test(e.key) || ab.el.contains(document.activeElement)) && beadKeys(ab, e)) return true;
+        if (e.key === 'ArrowLeft') { if (!e.repeat) go(-1); } else if (e.key === 'ArrowRight' || isEnter(e)) { if (!e.repeat && !next.disabled) go(1); } else return false;
+        return true;
+      },
+    };
+  };
+
+  /* ---------- 2. Соробан мелькает: образы и, в уроках чтения, всё более короткий показ ---------- */
+  const blinkView = (stage: 'image' | 'fade', d?: LessonDraft): View => {
+    const life = new Life(), cols = l.digits[1], ab = createAbacus({ cols, hint }), need = size[stage], nums = readNumbers(n, need * 3);
+    // четыре столбика за то же время не прочитать, поэтому длинные числа видны дольше
+    const long = Math.max(1, 1 + (cols - 2) * 0.35), [first, last] = stage === 'image' ? [1200, 400] : n === 3 ? [1300, 500] : [1000, 300], time = (level: number): number => first! * long * (last! / first!) ** (Math.min(level, need - 1) / (need - 1));
+    const mid = el('<div class="mid blank" aria-hidden="true"></div>'), cell = el('<div class="cell wait"></div>'); mid.append(ab.el);
+    let step = d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, level = d?.fade ?? 0, turn = 0, k = 0, x = 0, seen = false;
+    const over = (): boolean => (stage === 'image' ? step : level) >= need;
+
+    const flash = async (wait: number) => {
+      const my = ++turn, ms = time(level); seen = false; mid.classList.add('blank'); cell.classList.add('wait'); ab.set(x, true); await life.sleep(wait); if (my !== turn) return;
+      // появляемся и исчезаем строго в кадрах, без переходов
+      let t0 = -1; await life.frames(Infinity, (t) => { if (my !== turn) return true; if (t0 < 0) { t0 = t; mid.classList.remove('blank'); return false; } if (t - t0 < ms - 8) return false; mid.classList.add('blank'); return true; });
+      if (my !== turn) return; seen = true; cell.classList.remove('wait'); quiz.ask(problem([x]));
+    };
+    const next = () => { if (over()) return intro(NEXT[stage]); x = nums[k++ % nums.length]!; void flash(step ? 350 : 500); };
+    const quiz = createQuiz({
+      answer(_p, _given, good) {
+        step++; if (good) { ok++; level++; } else { bad++; level = Math.max(0, level - 1); mid.classList.remove('blank'); }
+        save(stage, step, ok, bad, level); bar(stage, (stage === 'image' ? step : level) / need);
+      }, next,
+    }, { blind: true });
+    cell.append(quiz.el);
+    // ушли из Safari посреди показа: число показываем заново
+    const see = () => { if (seen || !k) return; if (document.hidden) { turn++; mid.classList.add('blank'); } else void flash(600); };
+    const begin = async () => {
+      // панель стоит с самого начала, чтобы ничего не выезжало; до первого показа она глухая
+      quiz.ask(problem([0]));
+      if (!nav.calm()) { const lamps = el('<div class="lamps"><i></i><i></i><i></i></div>'); cell.append(lamps); await life.sleep(350); for (const i of lamps.children) { i.classList.add('off'); await life.sleep(330); } lamps.remove(); }
+      next();
+    };
+    return {
+      lay: cols > 2 ? 'stack' : 'side', nodes: [mid, cell, quiz.under], start() { s.style.setProperty('--cols', String(cols)); bar(stage, (stage === 'image' ? step : level) / need); document.addEventListener('visibilitychange', see); void begin(); },
+      stop() { turn++; life.end(); quiz.stop(); ab.stop(); ab.destroy(); document.removeEventListener('visibilitychange', see); }, key: (e) => seen && quiz.key(e),
+    };
+  };
+
+  /* ---------- 3. Косточки двигает ученик ---------- */
+  /** числа для набора: ноль набирать нечего */
+  const toBuild = (count: number): number[] => readNumbers(n, count * 2 + 4).filter(Boolean).filter((x, i, a) => x !== a[i - 1]).slice(0, count);
+  const handsView = (d?: LessonDraft): View => {
+    const need = size.hands, spec = lessonSpec(n), half = Math.ceil(need / 2);
+    // первая половина — самые короткие цепочки: сначала освоить сам приём
+    const set = read ? toBuild(need).map((x) => problem([x])) : [...makeSet({ ...spec, terms: [spec.terms[0], spec.terms[0]] }, half), ...makeSet(spec, need - half)];
+    const ab = createAbacus({ cols: Math.max(...set.map((p) => colsFor(p.terms))), touch: true, hint }), mid = el('<div class="mid"></div>'); mid.append(ab.el);
+    let step = d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, last: Answer | null = null;
+    const next = () => { if (step >= need) return intro(NEXT.hands); task.ask(set[step]!); };
+    const task = createBuild(ab, {
+      answer(p, given, good, ms) { last = { problem: p, given, ok: good, ms }; step++; if (good) ok++; else bad++; if (!read) store.noteAnswer(last); save('hands', step, ok, bad); bar('hands', step / need); },
+      next, ...(read ? {} : { explain: () => nav.over({ id: 'explain', answer: last! }, next) }),
+    });
+    return { lay: 'hands', nodes: [task.el, mid, task.under], start() { bar('hands', step / need); next(); }, stop() { task.stop(); ab.stop(); ab.destroy(); }, key: (e) => task.key(e) };
+  };
+
+  /* ---------- 4–5. Примеры с панелью: бледнеющий соробан, зачёт, работа над ошибками ---------- */
+  /** ошибки из статистики, если работу над ошибками закрыли и вернулись к ней позже */
+  const recent = (): RuleId[] => rulesAfter(n).filter((x) => !x.startsWith('direct') && store.data.rules[x]?.last.slice(-10).includes(0));
+  const padView = (stage: 'fade' | 'test' | 'fix', d?: LessonDraft): View => {
+    const exam = stage === 'test', life = new Life(), need = stage === 'fix' ? fixCount() : size[stage], base = lessonSpec(n), must = stage === 'fix' ? (faults.length ? faults : recent()) : [], spec = must.length ? { ...base, must } : base;
+    const stock = makeSet(spec, need + 1), asked: Problem[] = [], answers: Answer[] = [], cols = Math.max(...stock.map((p) => colsFor(p.terms))), ab = exam ? null : createAbacus({ cols });
+    let step = exam ? 0 : d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, level = d?.fade ?? 0, finished = false;
+    const pale = () => ab?.fade(stage === 'fade' ? Math.max(0, 1 - level / need) : 1), part = (): number => (stage === 'fade' ? level : step) / need;
+
+    const next = () => {
+      if (part() >= 1) { finished = true; return exam ? finish(answers) : intro('test'); }
+      const p = stock.shift() ?? makeProblem(spec, Math.random, asked); asked.push(p); quiz.ask(p);
+      if (!stock.length) void life.sleep(250).then(() => { if (!stock.length) stock.push(makeProblem(spec, Math.random, asked)); });
+    };
+    const quiz = createQuiz({
+      answer(p, given, good, ms) {
+        answers.push({ problem: p, given, ok: good, ms }); step++; if (good) { ok++; level++; } else { bad++; level = Math.max(0, level - 1); }
+        pale(); bar(stage, part()); if (!exam) { store.noteAnswer(answers.at(-1)!); save(stage, step, ok, bad, stage === 'fade' ? level : 0); }
+      },
+      next, ...(exam ? {} : { explain: () => nav.over({ id: 'explain', answer: answers.at(-1)! }, next) }),
+    });
+    const mid = el('<div class="mid"></div>'), cell = el('<div class="cell"></div>'); mid.append(ab ? ab.el : quiz.el); if (ab) cell.append(quiz.el); pale();
+    return {
+      lay: exam ? 'quiz' : l.digits[1] > 2 || cols > 3 ? 'stack' : 'side', nodes: ab ? [mid, cell, quiz.under] : [mid, quiz.under], start() { s.style.setProperty('--cols', String(cols)); bar(stage, part()); next(); }, key: (e) => quiz.key(e),
+      stop() {
+        life.end(); quiz.stop(); ab?.stop(); ab?.destroy();
+        // зачёт бросили: он не засчитан, но ответы в статистику попадают
+        if (exam && !finished) for (const a of answers) store.noteAnswer(a);
+      },
+    };
+  };
+
+  /** Зачёт и работа над ошибками в уроках чтения: одни числа прочитать, другие набрать */
+  const examView = (stage: 'test' | 'fix', d?: LessonDraft): View => {
+    const exam = stage === 'test', need = exam ? size.test : fixCount(), again = exam ? [] : missed, half = need / 2;
+    const reads = [...again, ...readNumbers(n, half)].slice(0, half), builds = [...again.filter(Boolean), ...toBuild(half)].slice(0, half), swap = Math.random() < 0.5;
+    // вперемешку, но не больше двух одинаковых заданий подряд
+    const items = [0, 1, 1, 0, 1, 0, 0, 1, 1, 0].slice(0, need).map((kind, i, a) => ({ kind: swap ? 1 - kind : kind, k: a.slice(0, i).filter((y) => y === kind).length })).map(({ kind, k }) => ({ kind, x: (kind ? builds : reads)[k] ?? reads[0]! }));
+    const cols = n < 3 ? 1 : 2, ab = createAbacus({ cols }), mid = el('<div class="mid"></div>'), cell = el('<div class="cell"><p class="cue"></p></div>'), foot = el('<div class="foot-cell"></div>'), cue = $(cell, '.cue'), answers: Answer[] = [];
+    mid.append(ab.el); let step = exam ? 0 : d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0;
+    const events: QuizEvents = {
+      answer(p, given, good, ms) { answers.push({ problem: p, given, ok: good, ms }); step++; if (good) ok++; else bad++; bar(stage, step / need); if (!exam) save(stage, step, ok, bad); },
+      next: () => next(),
+    };
+    const quiz = createQuiz(events, { blind: true }), task = createBuild(ab, events); let now: Quiz = quiz;
+    const next = () => {
+      if (step >= need) return exam ? finish(answers) : intro('test');
+      const { kind, x } = items[step]!; now = kind ? task : quiz; cue.textContent = kind ? 'Наберите' : 'Прочитайте';
+      if (now.el.parentNode !== cell) { cell.replaceChildren(cue, now.el); foot.replaceChildren(now.under); }
+      if (!kind) { ab.setTouch(false); ab.set(x); } now.ask(problem([x]));
+    };
+    return { lay: 'side', nodes: [mid, cell, foot], start() { s.style.setProperty('--cols', String(cols)); bar(stage, step / need); next(); }, stop() { quiz.stop(); task.stop(); ab.stop(); ab.destroy(); }, key: (e) => now.key(e) };
+  };
+
+  /* ---------- Итог зачёта ---------- */
+  const finish = (answers: Answer[]): void => {
+    const report = store.finish({ mode: 'lesson', amount: 10, signs: l.signs === '+' ? '+' : '±', answers, lesson: n }), wrong = answers.filter((a) => !a.ok);
+    if (report.ok / report.all >= PASS) {
+      const kyu = store.passLesson(n); if (kyu) return nav.open({ id: 'kyu', kyu });
+      bar('test', 1); return open(endView(report, wrong, true));
+    }
+    const rules = [...new Set(wrong.flatMap((a) => a.problem.rules))], hard = rules.filter((x) => !x.startsWith('direct'));
+    faults = hard.length ? hard : rules; missed = [...new Set(wrong.map((a) => a.problem.answer))]; fixed = true;
+    save('fix'); bar('fix', 0); open(endView(report, wrong, false));
+  };
+  const endView = (report: SessionReport, wrong: Answer[], passed: boolean): View => {
+    const box = el('<div class="res scrolls cascade"></div>'); let i = 0;
+    const line = (html: string, cls = ''): HTMLElement => { const x = el(`<div class="${cls}" style="--i:${i++}">${html}</div>`); box.append(x); return x; };
+    line(`<h1 class="huge">${report.ok} <small>из ${report.all}</small></h1>`);
+    line(`<span class="mid2">${passed ? `Урок ${n} сдан` : 'Зачёт пока не сдан'}</span>`);
+    line(passed ? `<span>${learned}</span>` : '<span>Нужно 9 верных. Сначала повторим то, что не получилось, потом ещё один зачёт.</span>');
+    if (wrong.length && !read) {
+      const list = el('<div class="group plain scrolls"></div>'); line('', 'list').append(list);
+      for (const a of wrong) { const b = button(`<span class="grow">${expr(a.problem.terms)} = ${num(a.problem.answer)}<small>Вы ответили ${num(a.given ?? 0)}</small></span><span class="why">Разобрать</span>`, 'row', () => nav.over({ id: 'explain', answer: a })); list.append(b); }
+    }
+    if (passed) line(`<span class="dim">${secWords(report.avgMs)} на ${read ? 'число' : 'пример'}</span>`);
+    const foot = passed ? ends(['Готово', () => nav.close()], ...(n < LESSONS.length ? [['Следующий урок', () => nav.open({ id: 'lesson', n: n + 1 })] as [string, () => void]] : []))
+      : ends(['Повторить ошибки', () => open(build('fix'), 'fix')], ['Позже', () => nav.close()]);
+    return { lay: 'end', nodes: [box, foot.el], key: foot.key };
+  };
+
+  /* ---------- С чего начать ---------- */
+  const begin = (): void => {
+    const { done, draft } = store.data, d = draft?.n === n ? draft : null;
+    if (d?.stage === 'show') return open(showView(d.step));
+    if (d) {
+      // закрыли сразу после последнего ответа этапа: он уже пройден
+      const full = d.stage === 'test' ? false : (d.stage === 'fade' ? d.fade : d.step) >= (d.stage === 'fix' ? fixCount() : size[d.stage]);
+      if (d.stage === 'fix') fixed = true;
+      return full ? intro(NEXT[d.stage as Exclude<LessonStage, 'test'>]) : intro(d.stage, d.stage === 'test' ? undefined : d);
+    }
+    if (n > done) return open(showView(0));
+    const foot = ends(['Повторить показ', () => open(showView(0))], ['Сразу к зачёту', () => intro('test')]);
+    open(page(l.title, `Урок ${n} уже сдан. Его можно пройти ещё раз, прогресс не изменится.`, foot));
+  };
+  return { el: s, start: begin, stop() { view?.stop?.(); view = null; }, key: (e) => view?.key?.(e) ?? false };
+};

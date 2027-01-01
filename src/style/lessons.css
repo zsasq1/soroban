@@ -6,21 +6,108 @@
 .mini-acts button{height:40px;padding:0 16px;border-radius:20px;background:var(--soft);font-size:15px;font-weight:500}
 .mini-acts button[aria-pressed=true]{background:var(--pine);color:var(--on-pine)}
 
-/* Шпаргалка: меню из chess-coach */
+.les>*{flex:none}
+.les>.mid{flex:1 1 0;min-width:0}
+.les .mini-acts button{height:44px;border-radius:22px}
+.les .tick svg,.les .note svg{display:block}
+
+/* Показ: текст всех шагов лежит в одной клетке, высота по самому длинному */
+.les[data-lay=show] .mini-acts{margin:12px 0}
+.les[data-lay=show] .say{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;margin-bottom:18px;container-type:inline-size}
+.les .say>*{grid-area:1/1}
+.les .sizer{visibility:hidden}
+.les .say .eq{white-space:nowrap;font-size:min(34px,100cqw/var(--em,1))}
+.les .eq.ok{color:var(--pine)}
+
+/* Косточки двигает ученик */
+.task{text-align:center;container-type:inline-size}
+.les[data-lay=hands] .task{padding-top:6px}
+.task .sum{font-size:min(48px,100cqw/var(--em));white-space:nowrap}
+.task .note{display:flex;align-items:center;justify-content:center;gap:10px;height:40px;font-size:19px}
+.task .note b{font-weight:700}
+.task .note.good{font-size:28px;font-weight:600;color:var(--pine)}
+.task .note svg{width:26px;height:26px}
+.les .pair .cap:only-child{grid-column:1/-1}
+.les[data-lay=hands]>.pair{margin-top:12px}
+
+/* Соробан и ответ рядом; широкие числа — друг под другом */
+.les:is([data-lay=side],[data-lay=stack]){--k:clamp(46px,(100dvh - var(--pt) - var(--pb) - 340px)/4.46,78px);display:grid;grid-template:48px minmax(0,1fr) auto/calc(92px + 28px*var(--cols)) minmax(0,1fr);gap:10px 14px}
+.les:is([data-lay=side],[data-lay=stack])>.top{grid-column:1/-1}
+.les:is([data-lay=side],[data-lay=stack])>.mid{min-height:0}
+.les:is([data-lay=side],[data-lay=stack])>:last-child{grid-column:1/-1}
+.les[data-lay=stack]{--k:clamp(46px,(100dvh - var(--pt) - var(--pb) - 384px)/4.46,78px);grid-template:48px minmax(0,1fr) 104px auto/minmax(0,1fr)}
+.cell{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.cell .cue{margin:0;text-align:center;font-size:17px;color:var(--dim)}
+.cell .task{flex:1;display:flex;flex-direction:column;justify-content:center}
+.cell .task .sum{font-size:min(76px,100cqw/var(--em))}
+.les[data-lay=side] .quiz{--max:56px}
+.les[data-lay=stack] .ans{--h:54px;margin-top:2px}
+.les .up-in{animation:none}
+.foot-cell{display:flex;flex-direction:column;justify-content:flex-end;height:calc(var(--k)*4 + var(--gap)*3)}
+/* образы: рама остаётся на месте, исчезают только косточки */
+.les .blank .bead{visibility:hidden}
+.cell.wait .quiz{visibility:hidden}
+.cell.wait~.under{pointer-events:none}
+.cell .lamps{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+
+/* Переходы и итог */
+.les[data-lay=text]>.say{display:flex;padding-bottom:6vh}
+.les[data-lay=text]>.say .eq{white-space:normal;font-size:34px;line-height:1.15;margin-bottom:12px;text-wrap:balance}
+.les[data-lay=text]>.say p{max-width:21em}
+.les[data-lay=end]>.top{visibility:hidden}
+.les[data-lay=end]>.res{flex:1 1 0}
+.les[data-lay=end] .res>div>span{text-wrap:pretty}
+
+/* низкий экран: iPhone SE и Safari с панелями */
+@media (max-height:620px){
+  .les[data-lay=show] .mini-acts{margin:8px 0 6px}
+  .les[data-lay=show] .say{margin-bottom:10px}
+  .les[data-lay=show] .say p{font-size:16px}
+  .les[data-lay=show] .say .eq{font-size:min(25px,100cqw/var(--em,1));margin-bottom:4px}
+  .les .cap{height:50px}
+  .task .sum{font-size:min(40px,100cqw/var(--em))}
+  .task .note{height:32px;font-size:17px}
+}
+
+/* ---------- Список уроков ---------- */
+.course h1{margin-bottom:0}
+.course h3 span{display:block}
+.course .ok{color:var(--pine);flex:none}
+.course .here{font-weight:600}
+.up{animation:appear 260ms ease calc(min(var(--i,0),12)*22ms) backwards}
+.lit{animation:unfold 360ms var(--out) calc(min(var(--i,0),12)*22ms) backwards}
+.lit>*{animation:unfold-in 360ms var(--glide) calc(min(var(--i,0),12)*22ms) backwards}
+
+/* ---------- Новый кю ---------- */
+.kyu>.mid{min-height:0}
+.kyu .say{min-height:196px;margin-top:12px}
+.kyu .say .huge{font-size:60px;font-weight:700;letter-spacing:-.04em;line-height:1.1;margin-bottom:8px}
+.kyu .say .dim{font-size:15px;margin-top:12px}
+.rise{animation:reveal 420ms var(--out) backwards}
+
+/* ---------- Шпаргалка: меню из chess-coach ---------- */
 .sheet{position:absolute;inset:0;z-index:30;visibility:hidden;overflow:hidden}
 .sheet.shown{visibility:visible}
 .veil{position:absolute;inset:-48px;background:color-mix(in srgb,var(--bg) 86%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);opacity:0;transition:opacity 200ms ease-out}
-.bloom{position:absolute;width:2400px;height:2400px;left:-1168px;top:-1118px;background:radial-gradient(closest-side,var(--bg) 28%,color-mix(in srgb,var(--bg) 82%,transparent) 55%,transparent 78%);opacity:0;scale:.25;transition:opacity 200ms ease-out,scale 220ms var(--leave);pointer-events:none}
-.sheet .in{position:absolute;inset:0;padding:58px 20px 36px;display:flex;flex-direction:column}
-.fx{flex:1;margin:0 -20px;padding:0 24px 20px}
+/* круг света растёт из кнопки, её середина на 12 px правее края и на 24 px ниже верха */
+.sheet{--x:calc(var(--side) + 12px);--y:calc(var(--pt) + 24px)}
+.bloom{position:absolute;width:2400px;height:2400px;left:calc(var(--x) - 1200px);top:calc(var(--y) - 1200px);background:radial-gradient(closest-side,var(--bg) 28%,color-mix(in srgb,var(--bg) 82%,transparent) 55%,transparent 78%);opacity:0;scale:.25;transition:opacity 200ms ease-out,scale 220ms var(--leave);pointer-events:none}
+/* пустое место пропускает касание к подложке: нажатие мимо закрывает */
+.sheet .in{position:absolute;inset:0;padding:var(--pt) var(--side) 0;display:flex;flex-direction:column;pointer-events:none}
+.sheet .in button,.fx{pointer-events:auto}
+.fx{flex:1;min-height:0;margin:0 calc(-1*var(--side));padding:0 calc(var(--side) + 4px) calc(var(--pb) + 12px);-webkit-mask-image:linear-gradient(transparent,#000 14px);mask-image:linear-gradient(transparent,#000 14px)}
 .unfold{opacity:0;filter:blur(8px);translate:0 calc(min(var(--i),14)*-1.1rem - .75rem);transition:opacity 160ms ease-out,filter 180ms ease-out,translate 200ms var(--leave)}
 .unfold>*{translate:-2.5rem 0;transition:translate 200ms var(--leave)}
+.late{opacity:0;transition:opacity 160ms ease-out}
 .open .veil{opacity:1;transition:opacity 320ms ease-out}
 .open .bloom{opacity:1;scale:1;transition:opacity 280ms ease-out,scale 420ms var(--out)}
 .open .unfold{opacity:1;filter:none;translate:none;transition:opacity 260ms ease-out,filter 300ms ease-out,translate 360ms var(--out);transition-delay:calc(min(var(--i),14)*22ms)}
 .open .unfold>*{translate:none;transition:translate 360ms var(--glide) calc(min(var(--i),14)*22ms)}
-.f2{display:grid;grid-template-columns:1fr 1fr;height:35px;align-items:center;font-size:18px;font-weight:600}
+.open .late{opacity:1;transition:opacity 260ms ease-out 280ms}
+.f2{display:grid;grid-template-columns:1fr 1fr;height:35px;align-items:center;font-size:18px;font-weight:600;white-space:nowrap;letter-spacing:-.01em}
 .f2.t{height:46px;align-items:end;padding-bottom:6px;font-size:15px;color:var(--dim)}
+/* ещё не пройденные */
+.f2 .far{color:color-mix(in srgb,var(--dim) 78%,transparent);font-weight:500}
 .menu{display:grid;width:20px;gap:4px}
 .menu i{height:2px;border-radius:1px;background:currentColor;transition:translate 200ms var(--out),rotate 200ms var(--out),scale 200ms var(--out),opacity 120ms}
 .open .menu i{transition-duration:380ms}
@@ -28,3 +115,29 @@
 .open .menu i:nth-child(2){scale:0 1;opacity:0}
 .open .menu i:nth-child(3){translate:0 -6px;rotate:-45deg}
 
+/* ---------- Mac и телефон набок: соробан слева, пример и ввод справа ---------- */
+@media (min-width:900px),(min-width:640px) and (max-height:500px){
+  .les:is([data-lay=show],[data-lay=hands],[data-lay=side],[data-lay=stack]){--k:clamp(46px,(100dvh - 300px)/4.46,78px);display:grid;grid-template:48px minmax(0,1fr) auto auto auto minmax(0,1fr)/minmax(0,1.15fr) minmax(0,1fr);column-gap:56px}
+  .les:is([data-lay=show],[data-lay=hands],[data-lay=side],[data-lay=stack])>.top{grid-column:1/-1}
+  .les:is([data-lay=show],[data-lay=hands],[data-lay=side],[data-lay=stack])>.mid{grid-area:2/1/-1/2}
+  .les[data-lay=show] .say{grid-area:3/2;margin:0 0 20px}
+  .les[data-lay=show] .mini-acts{grid-area:4/2;margin:0 0 24px}
+  .les[data-lay=show] .pair{grid-area:5/2}
+  .les .task{grid-area:3/2;margin-bottom:28px}
+  .les[data-lay=hands]>.pair{grid-area:4/2;margin-top:0}
+  .les:is([data-lay=side],[data-lay=stack]){grid-template-rows:48px minmax(0,1fr) minmax(0,300px) auto minmax(0,1fr)}
+  .les:is([data-lay=side],[data-lay=stack])>.cell{grid-area:3/2}
+  .les:is([data-lay=side],[data-lay=stack])>:last-child{grid-area:4/2}
+  .les .cell .task{margin:0}
+  .les[data-lay=stack] .ans{--h:76px;margin-top:12px}
+  .les :is(.under .choice,.pair,.ends){width:100%;max-width:420px;justify-self:center;margin-inline:auto}
+}
+@media (min-width:900px){
+  .les[data-lay=side] .quiz{--max:72px}
+  .task .sum{font-size:min(60px,100cqw/var(--em))}
+  .les[data-lay=end]{padding-left:calc(50vw - 300px);padding-right:calc(50vw - 300px)}
+  .kyu>.cap{max-width:420px;margin:0 auto}
+  .kyu .say{min-height:220px}
+  .sheet{--side:max(40px,50vw - 560px);--pt:24px}
+  .fx{max-width:520px}
+}
