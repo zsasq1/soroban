@@ -55,7 +55,7 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
   const draw = () => {
     const say: string[] = [];
     if (setup.amount === 'time') say.push(`Три минуты. ${flash ? 'Последнюю серию' : 'Последний пример'} можно спокойно закончить.`);
-    if (flash) say.push(`Начнём с ${secWords(flashLevel(nav, signsFor(done, setup.signs)).ms, SEC.from)} на число. Скорость и длина подстроятся сами.`);
+    if (flash) say.push(`Числа появятся по одному. Считайте их в уме, в конце введите ответ. Начнём с ${secWords(flashLevel(nav, signsFor(done, setup.signs)).ms, SEC.from)} на число, дальше скорость и длина подстроятся сами.`);
     else say.push(done < 4 ? 'Начнём с самых простых примеров.' : 'Числа подберём из пройденных уроков и слабых мест.');
     if (setup.signs !== signsFor(done, setup.signs)) say.push(`Вычитание вы пройдёте в уроке ${MINUS_LESSON}, до него примеры будут только на сложение.`);
     note.textContent = say.join(' ');

@@ -4,6 +4,7 @@ import { $, el, icon, num, plural, sec } from '../ui.ts';
 import { BLOCKS, LESSONS } from '../course.ts';
 import { weakSpots } from '../adaptive.ts';
 import { MAX_FILE, TOO_BIG, readCopy, shift, weekday, type Day, type Saved } from '../store.ts';
+import { tempo } from './train.ts';
 
 const WEEK = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 const human = (date: string, year = false): string => new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) }).format(new Date(date)).replace(' г.', '');
@@ -45,7 +46,7 @@ const rows = (list: [string, string][]): string => `<div class="group plain">${l
 const title = (t: string): string => `<h3><span style="display:block">${t}</span></h3>`;
 const records = (r: Saved['records']): [string, string][] => [
   /* длина цепочки растёт без предела, поэтому только три самые длинные */
-  ...Object.keys(r.flash).map(Number).sort((a, b) => a - b).slice(-3).map((n): [string, string] => [`Вспышки, ${n} ${plural(n, 'число', 'числа', 'чисел')}`, `${sec(r.flash[n]!)} с`]),
+  ...Object.keys(r.flash).map(Number).sort((a, b) => a - b).slice(-3).map((n): [string, string] => [`Вспышки, ${n} ${plural(n, 'число', 'числа', 'чисел')}`, `${tempo(r.flash[n]!)} с`]),
   ...['10', '20', '50', 'time'].filter((k) => r.examples[k]).map((k): [string, string] => [k === 'time' ? 'Примеры на время' : `Примеры, ${k} подряд`, `${sec(r.examples[k]!)} с`]),
   ...(r.streak ? [['Серия', `${num(r.streak)} ${plural(r.streak, 'день', 'дня', 'дней')}`] as [string, string]] : []),
 ];
@@ -57,12 +58,12 @@ export const meTab = (nav: Nav): Screen => {
   const say = (t: string): void => { status.textContent = t; };
 
   const draw = (first: boolean): void => {
-    const p = store.data as Readonly<Saved>, kyu = store.kyu(), weak = weakSpots(p.rules), best = records(p.records), list = el(`<div${first ? ' class="cascade"' : ''}></div>`);
+    const p = store.data as Readonly<Saved>, kyu = store.kyu(), weak = weakSpots(p.rules, 5).filter((w, i, all) => all.findIndex((x) => x.formula === w.formula) === i).slice(0, 3), best = records(p.records), list = el(`<div${first ? ' class="cascade"' : ''}></div>`);
     list.append(...GRAPHS.map((g) => graph(g, p.days, store.today())));
     if (weak.length) list.append(el(title('Слабые места')), el(rows(weak.map((w) => [w.formula, w.accuracy < 0.85 ? `${Math.round(w.accuracy * 100)}% верно` : 'дольше обычного']))));
     if (best.length) list.append(el(title('Рекорды')), el(rows(best)));
     list.append(el(title('Настройки')), el(`<div class="group plain"><button class="row" data-save><span class="grow">Сохранить копию прогресса</span>${icon.chev}</button><button class="row" data-load><span class="grow">Загрузить копию</span>${icon.chev}</button>
-      <button class="row" role="switch" aria-checked="${p.settings.motion}"><span class="grow">Анимация</span><span class="sw"></span></button></div>`), status, el('<p class="tiny"><span>Кю здесь внутренние, не официальные.</span><span>Модель руки: MakeHuman, CC0.</span></p>'));
+      <button class="row" role="switch" aria-checked="${p.settings.motion}"><span class="grow">Анимация</span><span class="sw"></span></button></div>`), status, el('<p class="tiny"><span>Кю — это ступени: чем меньше число, тем выше уровень. Здесь они внутренние, не официальные.</span><span>Модель руки: MakeHuman, CC0.</span></p>'));
     [...list.children].forEach((x, i) => (x as HTMLElement).style.setProperty('--i', String(i)));
     box.replaceChildren(el(`<div class="who"><h1>${kyu ? `${kyu} кю` : 'Пока без кю'}</h1><span class="dim">${points(p.points)}</span></div>`), el(`<p class="goal dim">${goal(p.done)}</p>`), list);
   };

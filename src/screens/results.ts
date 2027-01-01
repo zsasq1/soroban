@@ -28,7 +28,7 @@ export const resultsScreen = (nav: Nav, r: Extract<Route, { id: 'results' }>): S
 
   const list = el('<div class="group plain scrolls"></div>');
   for (const a of bad) {
-    const row = el(`<button type="button" class="row"><span class="grow">${expr(a.problem.terms)} = ${num(a.problem.answer)}<small>Вы ответили ${a.given === null ? 'не сразу' : num(a.given)}</small></span><span class="why">Разобрать</span></button>`);
+    const row = el(`<button type="button" class="row"><span class="grow">${expr(a.problem.terms)}\u00A0=\u00A0${num(a.problem.answer)}<small>Вы ответили ${a.given === null ? 'не сразу' : num(a.given)}</small></span><span class="why">Разобрать</span></button>`);
     row.addEventListener('click', () => nav.over({ id: 'explain', answer: a })); list.append(row);
   }
   // без ошибок на месте списка — чем ещё хорош подход

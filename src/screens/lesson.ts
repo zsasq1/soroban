@@ -12,6 +12,9 @@ import { secWords } from './train.ts';
 /** emOf считает все знаки шириной с цифру, а стрелка в «47 → 77 → 85» почти вдвое шире */
 const wideOf = (s: string): number => emOf(s) + 0.4 * (s.split('→').length - 1);
 
+/** короткое слово не остаётся в конце строки одно: «до 5», «и 10» */
+const tie = (t: string): string => t.replace(/(^|\s)([а-яё]{1,2}) /gi, '$1$2\u00A0');
+
 const PASS = 0.9;
 /** до этого урока неактивные косточки бледнее: глаз учится смотреть на те, что у планки */
 const HINT = 11;
@@ -113,9 +116,9 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   const WORDS: Record<Exercise, [title: string, text: () => string]> = {
     image: ['Образы', () => 'Соробан покажется на секунду и исчезнет. Введите число, которое увидели.'],
     hands: read ? ['Наберите числа', () => 'На экране число. Наберите его косточками и нажмите «Готово».'] : ['Считаем косточками', () => 'Первое число уже стоит на соробане. Остальное прибавьте или вычтите сами.'],
-    fade: read ? ['Читаем быстрее', () => 'Снова числа. С каждым верным ответом соробан виден всё меньше времени.'] : ['Считаем в уме', () => 'Двигайте косточки в воображении. С каждым верным ответом соробан бледнеет, пока не исчезнет.'],
+    fade: read ? ['Читаем быстрее', () => 'Снова числа. С каждым верным ответом соробан виден всё меньше времени.'] : ['Считаем в уме', () => 'Представьте косточки на тех же местах и двигайте их в уме. С каждым верным ответом соробан бледнеет, пока не исчезнет.'],
     test: ['Зачёт', () => read ? '10 чисел: одни прочитать, другие набрать. Нужно 9 верных.' : '10 примеров без соробана и без формул. Нужно 9 верных.'],
-    fix: ['Работа над ошибками', () => `${fixCount()} ${read ? 'чисел' : 'примеров'} на то, что не получилось. Потом новый зачёт.`],
+    fix: ['Работа над ошибками', () => `${fixCount()} ${read ? 'чисел, среди них те, где вы ошиблись' : 'примеров на то, что не получилось'}. Потом новый зачёт.`],
   };
   const build = (stage: Exercise, d?: LessonDraft): View => stage === 'image' ? blinkView(stage, d) : stage === 'hands' ? handsView(d) : stage === 'fade' ? (read ? blinkView(stage, d) : padView(stage, d)) : read ? examView(stage, d) : padView(stage, d);
   const intro = (stage: Exercise, d?: LessonDraft): void => {
@@ -132,9 +135,11 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     const life = new Life(), cols = showCols(n), ab = createAbacus({ cols, hint, labels: read, onchange: (v) => moved(v) });
     const mid = el('<div class="mid"></div>'), acts = el('<div class="mini-acts"></div>'), say = el('<div class="say"><div class="now-step" aria-live="polite"></div></div>'), pair = el('<div class="pair"></div>'), now = $(say, '.now-step');
     const back = button('Назад', 'cap quiet', () => go(-1)), next = button('Дальше', 'cap', () => go(1));
-    const html = (eq: string, text: string, ok = false): string => `<p class="eq${ok ? ' ok' : ''}" style="--em:${wideOf(eq).toFixed(2)}">${eq}</p><p>${text}</p>`, good = (x: LessonStep): string => html(`${num(goalOf(x))}, верно`, x.done ?? '', true);
+    // когда крупно стоит формула, над ней мелко сам пример
+    const about = (x: LessonStep): string => x.add && x.eq !== expr([x.at, ...x.add]) ? `<p class="of">${expr([x.at, ...x.add])} = ${num(goalOf(x))}</p>` : '';
+    const html = (eq: string, text: string, ok = false): string => `<p class="eq${ok ? ' ok' : ''}" style="--em:${wideOf(eq).toFixed(2)}">${eq}</p><p>${tie(text)}</p>`, task = (x: LessonStep): string => about(x) + html(x.eq, x.text), good = (x: LessonStep): string => html(`${num(goalOf(x))}, верно`, x.done ?? '', true);
     // место под самый длинный текст урока занято заранее: между шагами соробан не сдвигается и не меняет размер
-    for (const x of steps) for (const t of [html(x.eq, x.text), ...(x.done ? [good(x)] : [])]) say.prepend(el(`<div class="sizer" aria-hidden="true">${t}</div>`));
+    for (const x of steps) for (const t of [task(x), ...(x.done ? [good(x)] : [])]) say.prepend(el(`<div class="sizer" aria-hidden="true">${t}</div>`));
     mid.append(ab.el); pair.append(back, next);
     /** turn меняется с каждым шагом и нажатием: прежний показ узнаёт по нему, что он больше не нужен */
     let at = Math.min(from, steps.length - 1), turn = 0, made = 0, resets = 0;
@@ -156,7 +161,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       turn++; solved.add(at); ab.setTouch(false); acts.replaceChildren(); text(good(x)); next.disabled = false;
     }
     const draw = () => {
-      const x = cur(); turn++; made = resets = 0; ab.stop(); text(html(x.eq, x.text)); ab.setTouch(x.do === 'try');
+      const x = cur(); turn++; made = resets = 0; ab.stop(); text(task(x)); ab.setTouch(x.do === 'try');
       back.disabled = !at; next.disabled = x.do === 'try' && !solved.has(at); acts.replaceChildren();
       if (x.do === 'show') {
         const fast = button('Быстрее', '', () => { slow = !slow; fast.setAttribute('aria-pressed', String(!slow)); void play(150); }); fast.setAttribute('aria-pressed', String(!slow));
@@ -287,14 +292,13 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   const finish = (answers: Answer[]): void => {
     const report = store.finish({ mode: 'lesson', amount: 10, signs: l.signs === '+' ? '+' : '±', answers, lesson: n }), wrong = answers.filter((a) => !a.ok);
     if (report.ok / report.all >= PASS) {
-      const kyu = store.passLesson(n); if (kyu) return nav.open({ id: 'kyu', kyu });
-      bar('test', 1); return open(endView(report, wrong, true));
+      const kyu = store.passLesson(n); bar('test', 1); return open(endView(report, wrong, true, kyu));
     }
     const rules = [...new Set(wrong.flatMap((a) => a.problem.rules))], hard = rules.filter((x) => !x.startsWith('direct'));
     faults = hard.length ? hard : rules; missed = [...new Set(wrong.map((a) => a.problem.answer))]; fixed = true;
     save('fix'); bar('fix', 0); open(endView(report, wrong, false));
   };
-  const endView = (report: SessionReport, wrong: Answer[], passed: boolean): View => {
+  const endView = (report: SessionReport, wrong: Answer[], passed: boolean, kyu: number | null = null): View => {
     const box = el('<div class="res scrolls cascade"></div>'); let i = 0;
     const line = (html: string, cls = ''): HTMLElement => { const x = el(`<div class="${cls}" style="--i:${i++}">${html}</div>`); box.append(x); return x; };
     line(`<h1 class="huge">${report.ok} <small>из ${report.all}</small></h1>`);
@@ -302,10 +306,10 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     line(passed ? `<span>${learned}</span>` : '<span>Нужно 9 верных. Сначала повторим то, что не получилось, потом ещё один зачёт.</span>');
     if (wrong.length && !read) {
       const list = el('<div class="group plain scrolls"></div>'); line('', 'list').append(list);
-      for (const a of wrong) { const b = button(`<span class="grow">${expr(a.problem.terms)} = ${num(a.problem.answer)}<small>Вы ответили ${num(a.given ?? 0)}</small></span><span class="why">Разобрать</span>`, 'row', () => nav.over({ id: 'explain', answer: a })); list.append(b); }
+      for (const a of wrong) { const b = button(`<span class="grow">${expr(a.problem.terms)}\u00A0=\u00A0${num(a.problem.answer)}<small>Вы ответили ${num(a.given ?? 0)}</small></span><span class="why">Разобрать</span>`, 'row', () => nav.over({ id: 'explain', answer: a })); list.append(b); }
     }
     if (passed) line(`<span class="dim">${secWords(report.avgMs)} на ${read ? 'число' : 'пример'}</span>`);
-    const foot = passed ? ends(['Готово', () => nav.close()], ...(n < LESSONS.length ? [['Следующий урок', () => nav.open({ id: 'lesson', n: n + 1 })] as [string, () => void]] : []))
+    const foot = kyu ? ends(['Дальше', () => nav.open({ id: 'kyu', kyu })]) : passed ? ends(['Готово', () => nav.close()], ...(n < LESSONS.length ? [['Следующий урок', () => nav.open({ id: 'lesson', n: n + 1 })] as [string, () => void]] : []))
       : ends(['Повторить ошибки', () => open(build('fix'), 'fix')], ['Позже', () => nav.close()]);
     return { lay: 'end', nodes: [box, foot.el], key: foot.key };
   };

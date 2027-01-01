@@ -71,29 +71,29 @@ interface Plan {
 }
 
 const search = (spec: Spec, allowed: ReadonlySet<RuleId>, plan: Plan, rnd: Rnd): number[] | null => {
-  const [lo, hi] = spec.digits, { target, at, fussy } = plan;
+  const [lo, hi] = spec.digits, [low, high] = spec.rest ?? spec.digits, top = spec.max ?? TOP, { target, at, fussy } = plan;
   const terms: number[] = [];
   // из этих состояний (номер числа, сумма) конца нет: второй раз не проверять
   const dead = new Set<number>();
   let left = plan.tries;
   // выше этой суммы одни плюсы не поднимутся: без переносов мешает 9 в каждом разряде, без chain+1 — 9 в следующем
   const carries = spec.allowed.some((r) => r.startsWith('ten+') || r.startsWith('mixed+'));
-  const cap = spec.signs !== '+' ? TOP : !carries ? POW[hi]! - 1 : allowed.has('chain+1') ? TOP : Math.min(TOP, POW[hi]! * 10 - 1);
+  const cap = Math.min(top, spec.signs !== '+' ? TOP : !carries ? POW[hi]! - 1 : allowed.has('chain+1') ? TOP : POW[hi]! * 10 - 1);
   const signsAt = (i: number): readonly Sign[] =>
     i === 0 || spec.signs === '+' ? [1] : spec.signs === '-' ? [-1] : i === at && target ? [signOf(target)] : SIGNS;
 
   const go = (i: number, sum: number): boolean => {
     if (i === plan.count) return !plan.banned.has(terms.join());
     const key = i * POW[5]! + sum, rest = plan.count - i, room = spec.signs === '-' && i ? sum : cap - sum;
-    if (left <= 0 || (spec.signs !== '±' && rest * POW[lo - 1]! > room)) return false;
+    if (left <= 0 || (spec.signs !== '±' && rest * POW[(i ? low : lo) - 1]! > room)) return false;
     // длинной цепочке одного знака нужен запас: большие числа съели бы его в самом начале
     const pace = rest > 5 && spec.signs !== '±' ? Math.ceil((2 * room) / rest) : TOP;
-    if (dead.has(key) || (i === at && target && !ready(sum, target, hi))) return false;
+    if (dead.has(key) || (i === at && target && !ready(sum, target, high))) return false;
     const ways: [Sign, number, number][] = [];
     // занять через ноль можно только из сотен, поэтому первое число тут на разряд длиннее
     if (i === 0 && target === 'chain-1' && at === 1 && hi < 3) ways.push([1, 100, 199]);
-    else for (const sign of signsAt(i)) for (let len = lo; len <= hi; len++) {
-      const from = POW[len - 1]!, to = Math.min(POW[len]! - 1, sign > 0 ? TOP - sum : sum, pace);
+    else for (const sign of signsAt(i)) for (let len = i ? low : lo; len <= (i ? high : hi); len++) {
+      const from = POW[len - 1]!, to = Math.min(POW[len]! - 1, sign > 0 ? top - sum : sum, pace);
       if (from <= to) ways.push([sign, from, to]);
     }
     for (const [sign, from, to] of shuffle(ways, rnd)) {
@@ -105,7 +105,7 @@ const search = (spec: Spec, allowed: ReadonlySet<RuleId>, plan: Plan, rnd: Rnd):
         left--;
         if (fussy && ((i === 0 && n === plan.lastFirst) || (i > 1 && sign * n === -terms[i - 1]!) || (n > 9 && String(n).includes('0') && rnd() < 0.7))) continue;
         const next = i === 0 ? n : add(sum, n, sign, allowed, target);
-        if (next < 0 || (next === 0 && !plan.zero) || (i === at && target && !look.hit)) continue;
+        if (next < 0 || next > top || (next === 0 && !plan.zero) || (i === at && target && !look.hit)) continue;
         terms.push(sign * n);
         if (go(i + 1, next)) return true;
         terms.pop();
@@ -128,7 +128,8 @@ export const findProblem = (spec: Spec, rnd: Rnd = Math.random, avoid: readonly 
   const attempt = (fussy: boolean, zero: boolean, keep: number, tries: number): number[] | null => {
     const count = lo + pick(hi - lo + 1, rnd);
     const group = count > 1 && groups.length ? groups[pick(groups.length, rnd)]! : null, target = group && group[pick(group.length, rnd)]!;
-    return search(spec, allowed, {
+    const small = spec.short && count > spec.short && spec.digits[1] > 2;
+    return search(small ? { ...spec, digits: [Math.min(2, spec.digits[0]), 2] } : spec, allowed, {
       count, target, at: 1 + pick(Math.max(1, count - 1), rnd), fussy, zero, tries: tries + 40 * count,
       banned: new Set(keep ? recent.slice(-keep) : []), lastFirst: avoid.at(-1)?.terms[0] ?? 0,
     }, rnd);
@@ -162,17 +163,22 @@ export const makeSet = (spec: Spec, count: number, rnd: Rnd = Math.random): Prob
 
 const hard = (rules: readonly RuleId[]): RuleId[] => rules.filter((r) => !r.startsWith('direct'));
 
+/** переход через десяток уже знаком, а складывать так двузначные учит только урок 24 */
+const SIMPLE = { rest: [1, 1], max: 99 } as const;
+
 /** условия для упражнений и зачёта урока n */
 export const lessonSpec = (n: number): Spec => {
   const l = lesson(n), allowed = rulesAfter(n);
   // уроки без новых приёмов закрепляют пройденное: 11 — «друзей 5», с 24-го — все переходы
   // (chain-1 среди двузначных потребовал бы числа больше 99)
   const must = l.teaches.length ? l.teaches : n === 11 || n >= 24 ? hard(allowed).filter((r) => r !== 'chain-1' || l.digits[1] > 2) : [];
-  return { allowed, must, digits: l.digits, terms: l.terms, signs: l.signs };
+  return { allowed, must, digits: l.digits, terms: l.terms, signs: l.signs, ...(l.simple && SIMPLE) };
 };
 
-/** сколько цифр в числах уже пройдено */
-export const digitsAfter = (done: number): number => (done >= 30 ? 4 : done >= 28 ? 3 : done >= 6 ? 2 : 1);
+/** сколько цифр в числах уже можно давать в уме; урок 28 считает трёхзначные ещё на соробане */
+export const digitsAfter = (done: number): number => (done >= 30 ? 4 : done >= 29 ? 3 : done >= 6 ? 2 : 1);
+/** то же для вспышек: там двузначные все подряд, поэтому нужен урок 24 */
+export const flashDigits = (done: number): number => (done >= 24 ? digitsAfter(done) : 1);
 
 /** условия для раздела «Примеры», когда сдано done уроков; работает и при done = 0 */
 export const trainSpec = (done: number, signs: SignChoice): Spec => {
@@ -183,7 +189,8 @@ export const trainSpec = (done: number, signs: SignChoice): Spec => {
   return {
     allowed, must, signs,
     digits: [done >= 27 ? 2 : 1, hi],
-    terms: [2, done < 4 ? 2 : done < 15 ? 3 : done < 26 ? 4 : 5],
+    terms: [2, done < 4 ? 2 : done < 15 ? 3 : done < 26 ? 4 : 5], short: 3,
+    ...(done >= 12 && done < 24 && SIMPLE),
   };
 };
 

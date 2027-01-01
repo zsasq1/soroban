@@ -6,7 +6,7 @@ const R = (kind: Kind, sign: Sign, ...n: number[]): RuleId[] => n.map((x) => `${
 const ALL9 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const one = [1, 1] as const, two = [2, 2] as const;
 
-type Row = [title: string, teaches: RuleId[], formula: string, digits: readonly [number, number], terms: readonly [number, number], signs: LessonInfo['signs']];
+type Row = [title: string, teaches: RuleId[], formula: string, digits: readonly [number, number], terms: readonly [number, number], signs: LessonInfo['signs'], simple?: boolean];
 const blocks: [kyu: number, rows: Row[]][] = [
   [10, [
     ['Косточки от 1 до 4', [], '1, 2, 3, 4', one, [1, 1], '+'],
@@ -30,16 +30,16 @@ const blocks: [kyu: number, rows: Row[]][] = [
     ['Друзья 10: +7 и +6', R('ten', 1, 7, 6), `+7 = ${MINUS}3 + 10`, one, [2, 3], '+'],
     ['Друзья 10: +5 и +4', R('ten', 1, 5, 4), `+5 = ${MINUS}5 + 10`, one, [2, 3], '+'],
     ['Друзья 10: +3, +2, +1', R('ten', 1, 3, 2, 1), `+3 = ${MINUS}7 + 10`, one, [2, 3], '+'],
-    [`Друзья 10: ${MINUS}9 и ${MINUS}8`, R('ten', -1, 9, 8), `${MINUS}9 = ${MINUS}10 + 1`, [1, 2], [2, 3], '±'],
-    [`Друзья 10: ${MINUS}7 и ${MINUS}6`, R('ten', -1, 7, 6), `${MINUS}7 = ${MINUS}10 + 3`, [1, 2], [2, 3], '±'],
-    [`Друзья 10: ${MINUS}5 и ${MINUS}4`, R('ten', -1, 5, 4), `${MINUS}5 = ${MINUS}10 + 5`, [1, 2], [2, 3], '±'],
-    [`Друзья 10: ${MINUS}3, ${MINUS}2, ${MINUS}1`, R('ten', -1, 3, 2, 1), `${MINUS}3 = ${MINUS}10 + 7`, [1, 2], [2, 3], '±'],
+    [`Друзья 10: ${MINUS}9 и ${MINUS}8`, R('ten', -1, 9, 8), `${MINUS}9 = ${MINUS}10 + 1`, [1, 2], [2, 3], '±', true],
+    [`Друзья 10: ${MINUS}7 и ${MINUS}6`, R('ten', -1, 7, 6), `${MINUS}7 = ${MINUS}10 + 3`, [1, 2], [2, 3], '±', true],
+    [`Друзья 10: ${MINUS}5 и ${MINUS}4`, R('ten', -1, 5, 4), `${MINUS}5 = ${MINUS}10 + 5`, [1, 2], [2, 3], '±', true],
+    [`Друзья 10: ${MINUS}3, ${MINUS}2, ${MINUS}1`, R('ten', -1, 3, 2, 1), `${MINUS}3 = ${MINUS}10 + 7`, [1, 2], [2, 3], '±', true],
   ]],
   [6, [
-    ['Через 5 и 10: +6 и +7', R('mixed', 1, 6, 7), `+6 = +1 ${MINUS} 5 + 10`, [1, 2], [2, 3], '+'],
-    ['Через 5 и 10: +8 и +9', R('mixed', 1, 8, 9), `+8 = +3 ${MINUS} 5 + 10`, [1, 2], [2, 3], '+'],
-    [`Через 5 и 10: ${MINUS}6 и ${MINUS}7`, R('mixed', -1, 6, 7), `${MINUS}6 = ${MINUS}10 + 5 ${MINUS} 1`, [1, 2], [2, 3], '±'],
-    [`Через 5 и 10: ${MINUS}8 и ${MINUS}9`, R('mixed', -1, 8, 9), `${MINUS}8 = ${MINUS}10 + 5 ${MINUS} 3`, [1, 2], [2, 3], '±'],
+    ['Через 5 и 10: +6 и +7', R('mixed', 1, 6, 7), `+6 = +1 ${MINUS} 5 + 10`, one, [2, 3], '+'],
+    ['Через 5 и 10: +8 и +9', R('mixed', 1, 8, 9), `+8 = +3 ${MINUS} 5 + 10`, one, [2, 3], '+'],
+    [`Через 5 и 10: ${MINUS}6 и ${MINUS}7`, R('mixed', -1, 6, 7), `${MINUS}6 = ${MINUS}10 + 5 ${MINUS} 1`, [1, 2], [2, 3], '±', true],
+    [`Через 5 и 10: ${MINUS}8 и ${MINUS}9`, R('mixed', -1, 8, 9), `${MINUS}8 = ${MINUS}10 + 5 ${MINUS} 3`, [1, 2], [2, 3], '±', true],
   ]],
   [5, [
     ['Двузначные с переходом', [], '47 + 38 = 85', two, [2, 2], '±'],
@@ -53,7 +53,7 @@ const blocks: [kyu: number, rows: Row[]][] = [
 ];
 
 export const LESSONS: readonly LessonInfo[] = blocks.flatMap(([kyu, rows]) => rows.map((r) => ({ kyu, r }))).map(({ kyu, r }, i) => ({
-  n: i + 1, title: r[0], kyu, kind: i < 3 ? 'read' as const : 'count' as const, teaches: r[1], formula: r[2], digits: r[3], terms: r[4], signs: r[5],
+  n: i + 1, title: r[0], kyu, kind: i < 3 ? 'read' as const : 'count' as const, teaches: r[1], formula: r[2], digits: r[3], terms: r[4], signs: r[5], simple: r[6] ?? false,
 }));
 export const BLOCKS: readonly { kyu: number; lessons: readonly LessonInfo[] }[] = blocks.map(([kyu]) => ({ kyu, lessons: LESSONS.filter((l) => l.kyu === kyu) }));
 export const lesson = (n: number): LessonInfo => { const l = LESSONS[n - 1]; if (!l) throw new Error(`Нет урока ${n}`); return l; };

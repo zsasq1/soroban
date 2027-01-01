@@ -1,9 +1,10 @@
 /* «Сегодня»: список дня и приглашение поставить сайт на экран «Домой» */
 import type { Nav, Progress, Route, Screen } from '../types.ts';
-import { $, el, icon, MINUS, num, plural, sec } from '../ui.ts';
+import { $, el, icon, MINUS, num, plural } from '../ui.ts';
 import { LESSONS, lesson } from '../course.ts';
 import { firstFlash } from '../adaptive.ts';
 import type { Saved } from '../store.ts';
+import { tempo } from './train.ts';
 
 const FLASH: Route = { id: 'setup', mode: 'flash' }, MIXED: Route = { id: 'examples', amount: 20, signs: '±' };
 const done = (i: number, name: string, note: string): string => `<div class="line dim" style="--i:${i}"><span class="dot ok" role="img" aria-label="Сделано">${icon.check}</span><span class="grow">${name}</span><span>${note}</span></div>`;
@@ -14,18 +15,21 @@ const card = (i: number, id: string, top: string, title: string, eq: string): st
 const plan = (p: Readonly<Saved>, today: string): { html: string; go: Record<string, Route>; next: string | null } => {
   const go: Record<string, Route> = {}, all = p.done >= LESSONS.length, learned = p.lessonDay === today, trained = p.trainDay === today;
   let html = '', i = 0, next: string | null = null;
+  const started = p.draft?.n === p.done + 1;
   const add = (id: string, r: Route): string => { go[id] = r; next ??= id; return id; };
   if (p.done >= 4) html += p.warmupDay === today ? done(i++, 'Разминка', '10 примеров') : todo(i++, add('warmup', { id: 'warmup' }), 'Разминка', '10 примеров');
   if (learned) html += done(i++, `Урок ${p.done}`, lesson(p.done).title);
   else if (!all) {
     /* начатый заново старый урок не заслоняет следующий: его можно продолжить из списка уроков */
     const l = lesson(p.done + 1), id = add('lesson', { id: 'lesson', n: l.n });
-    html += card(i++, id, p.draft?.n === l.n ? `Продолжить урок ${l.n}` : `Урок ${l.n}, около 8 минут`, l.title, l.formula);
+    html += card(i++, id, started ? `Продолжить урок ${l.n}` : `Урок ${l.n}, около 8 минут`, l.title, l.formula);
   }
   if (trained) html += done(i++, 'Тренировка', '');
   else if (all) html += card(i++, add('train', MIXED), 'Все 30 уроков пройдены', 'Смешанная тренировка', `20 примеров, + и ${MINUS}`);
-  else if (learned) { const f = p.flash[p.settings.setup.signs] ?? firstFlash(p.done); html += card(i++, add('train', FLASH), 'Тренировка', 'Вспышки', `${f.count} ${plural(f.count, 'число', 'числа', 'чисел')} по ${sec(f.ms)} с`); }
+  else if (learned) { const f = p.flash[p.settings.setup.signs] ?? firstFlash(p.done); html += card(i++, add('train', FLASH), 'Тренировка', 'Вспышки', `${f.count} ${plural(f.count, 'число', 'числа', 'чисел')} по ${tempo(f.ms)} с`); }
   else html += todo(i++, add('train', FLASH), 'Тренировка', 'Вспышки');
+  // начатый урок важнее разминки: «Продолжить» ведёт к нему
+  if (started && go.lesson) next = 'lesson';
   if (!next) {
     go.more = all ? MIXED : { id: 'lesson', n: p.done + 1 };
     html += `<div class="rest" style="--i:${i}"><strong>На сегодня всё</strong><span class="dim">${all ? 'Можно отдохнуть или взять ещё подход.' : `Можно отдохнуть или начать урок ${p.done + 1}.`}</span></div>`;

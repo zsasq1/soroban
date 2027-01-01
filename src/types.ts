@@ -42,8 +42,14 @@ export interface Spec {
   must?: readonly RuleId[];
   /** сколько цифр в числах: [1, 2] — от одной до двух */
   digits: readonly [number, number];
+  /** сколько цифр во втором и следующих числах, если не столько же, сколько в первом */
+  rest?: readonly [number, number];
+  /** больше этого сумма не бывает */
+  max?: number;
   /** сколько чисел в цепочке: [2, 2] — ровно два */
   terms: readonly [number, number];
+  /** в цепочках длиннее числа не больше двузначных: держать в уме и длину, и сотни сразу слишком трудно */
+  short?: number;
   signs: '+' | '-' | '±';
 }
 
@@ -61,6 +67,8 @@ export interface LessonInfo {
   /** короткая формула для карточки «Сегодня» */
   formula: string;
   digits: readonly [number, number];
+  /** двузначное только первое число, остальные однозначные, сумма до 99: сам переход для двузначных — урок 24 */
+  simple: boolean;
   terms: readonly [number, number];
   signs: '+' | '-' | '±';
 }

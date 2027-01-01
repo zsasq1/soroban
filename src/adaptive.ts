@@ -1,8 +1,8 @@
 /* Подстройка под ученика: скорость вспышек, слабые места, разминка, совет. */
-import type { Answer, FlashLevel, Problem, Progress, RuleId, SignChoice } from './types.ts';
+import type { Answer, FlashLevel, Problem, Progress, RuleId, SignChoice, Spec } from './types.ts';
 import { LESSONS } from './course.ts';
 import { formulaOf } from './engine.ts';
-import { digitsAfter, findProblem, makeProblem, trainSpec, type Rnd } from './generator.ts';
+import { findProblem, flashDigits, makeProblem, trainSpec, type Rnd } from './generator.ts';
 
 /* ---------- Вспышки ---------- */
 
@@ -30,7 +30,7 @@ export const nextFlashAt = (l: FlashLevel, ok: boolean, done: number): FlashLeve
   }
   const up = { ...l, ups: l.ups + 1, fails: 0 };
   // уже быстро и длинно: числа на разряд больше, зато снова медленнее и короче
-  if (l.digits < digitsAfter(done) && l.ms <= 500 && l.count >= 12) return { ...up, ms: 1600, count: 5, digits: l.digits + 1 };
+  if (l.digits < flashDigits(done) && l.ms <= 500 && l.count >= 12) return { ...up, ms: 1600, count: 5, digits: l.digits + 1 };
   return l.ups % 2 === 0 && l.ms > FASTEST ? { ...up, ms: faster(l.ms) } : { ...up, count: l.count + 1 };
 };
 
@@ -39,7 +39,7 @@ export const nextFlash = (l: FlashLevel, ok: boolean): FlashLevel => nextFlashAt
 
 /** серия чисел для вспышек на пройденных приёмах, ровно l.count чисел */
 export const flashProblem = (l: FlashLevel, done: number, signs: SignChoice, rnd: Rnd = Math.random): Problem => {
-  const hi = clamp(l.digits, 1, digitsAfter(done)), count = Math.max(1, Math.round(l.count));
+  const hi = clamp(l.digits, 1, flashDigits(done)), count = Math.max(1, Math.round(l.count));
   const spec = { allowed: trainSpec(done, signs).allowed, digits: [Math.max(1, hi - 1), hi] as const, terms: [count, count] as const };
   // пока переносы не пройдены, длинной цепочки из одних плюсов не бывает: сумма упирается в 9
   return findProblem({ ...spec, signs }, rnd) ?? makeProblem({ ...spec, signs: '±' }, rnd);
@@ -74,7 +74,8 @@ export const weakSpots = (rules: Progress['rules'], max = 3): Weak[] => {
 
 /** 10 примеров разминки: слабые места, а если их нет — недавние приёмы */
 export const warmupSet = (p: Readonly<Progress>, rnd: Rnd = Math.random): Problem[] => {
-  const base = trainSpec(p.done, '±'), allowed = new Set(base.allowed);
+  // вычитание впервые в уроке 5, поэтому после четвёртого одни плюсы; трёхзначным числам в разминке рано
+  const all = trainSpec(p.done, p.done < 5 ? '+' : '±'), base: Spec = { ...all, digits: [1, Math.min(2, all.digits[1])] }, allowed = new Set(base.allowed);
   const weak = weakSpots(p.rules, 5).map((w) => w.rule).filter((r) => allowed.has(r));
   const recent = LESSONS.slice(0, Math.max(0, p.done)).filter((l) => l.teaches.length).slice(-3).flatMap((l) => l.teaches);
   const focus = weak.length ? weak : recent;
@@ -108,14 +109,14 @@ const slowest = (answers: readonly Answer[]): RuleId | null => {
   return list[0]?.[0] ?? null;
 };
 
-/** совет в итогах: одна-две фразы на «вы» */
-export const advice = (answers: readonly Answer[], rules: Progress['rules']): string => {
+/** совет в итогах: одна-две фразы на «вы»; longer — можно ли выбрать подход длиннее */
+export const advice = (answers: readonly Answer[], rules: Progress['rules'], longer = true): string => {
   if (!answers.length) return 'Ответов пока нет.';
   const bad = answers.filter((a) => !a.ok), good = answers.filter((a) => a.ok);
   if (!bad.length) {
     const slow = slowest(answers);
     if (slow) return `Без ошибок. Дольше всего вы считали с формулой ${formulaOf(slow)}.`;
-    return answers.length < 10 || answers.length >= 50 ? 'Без ошибок.' : 'Без ошибок. Можно взять подход длиннее.';
+    return !longer || answers.length < 10 || answers.length >= 50 ? 'Без ошибок.' : 'Без ошибок. Можно взять подход длиннее.';
   }
   const weak = weakSpots(rules, 5).map((w) => w.rule), rule = hardest(answers, weak);
   if (rule) return `Труднее всего далась формула ${formulaOf(rule)}. ${weak.includes(rule) ? 'Завтра в разминке её будет больше.' : 'Разберите её ещё раз.'}`;

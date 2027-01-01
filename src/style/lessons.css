@@ -3,12 +3,11 @@
 .say p{margin:0;font-size:19px;line-height:1.38;text-wrap:balance}
 .say .eq{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:0 0 8px}
 .mini-acts{display:flex;justify-content:center;gap:10px;height:44px;margin-bottom:12px}
-.mini-acts button{height:40px;padding:0 16px;border-radius:20px;background:var(--soft);font-size:15px;font-weight:500}
+.mini-acts button{height:44px;padding:0 16px;border-radius:22px;background:var(--soft);font-size:15px;font-weight:500}
 .mini-acts button[aria-pressed=true]{background:var(--pine);color:var(--on-pine)}
 
 .les>*{flex:none}
 .les>.mid{flex:1 1 0;min-width:0}
-.les .mini-acts button{height:44px;border-radius:22px}
 .les .tick svg,.les .note svg{display:block}
 
 /* Показ: текст всех шагов лежит в одной клетке, высота по самому длинному */
@@ -18,6 +17,7 @@
 .les .sizer{visibility:hidden}
 .les .say .eq{white-space:nowrap;font-size:min(34px,100cqw/var(--em,1))}
 .les .eq.ok{color:var(--pine)}
+.les .say .of{font-size:17px;font-weight:600;color:var(--dim);margin-bottom:2px}
 
 /* Косточки двигает ученик */
 .task{text-align:center;container-type:inline-size}
@@ -107,7 +107,7 @@
 .f2{display:grid;grid-template-columns:1fr 1fr;height:35px;align-items:center;font-size:18px;font-weight:600;white-space:nowrap;letter-spacing:-.01em}
 .f2.t{height:46px;align-items:end;padding-bottom:6px;font-size:15px;color:var(--dim)}
 /* ещё не пройденные */
-.f2 .far{color:color-mix(in srgb,var(--dim) 78%,transparent);font-weight:500}
+.f2 .far{color:var(--dim);font-weight:500}
 .menu{display:grid;width:20px;gap:4px}
 .menu i{height:2px;border-radius:1px;background:currentColor;transition:translate 200ms var(--out),rotate 200ms var(--out),scale 200ms var(--out),opacity 120ms}
 .open .menu i{transition-duration:380ms}
@@ -132,7 +132,17 @@
   .les[data-lay=stack] .ans{--h:76px;margin-top:12px}
   .les :is(.under .choice,.pair,.ends){width:100%;max-width:420px;justify-self:center;margin-inline:auto}
 }
-@media (min-width:900px){
+/* телефон набок: по высоте панель и пример друг под другом не помещаются, поэтому три колонки */
+@media (min-width:640px) and (max-height:500px){
+  .les:is([data-lay=side],[data-lay=stack]){--k:clamp(44px,(100dvh - var(--pt) - var(--pb) - 72px)/4.46,64px);grid-template:48px minmax(0,1fr)/calc(92px + 28px*var(--cols)) minmax(0,1fr) max(216px,var(--k)*3 + 48px);column-gap:24px}
+  .les:is([data-lay=side],[data-lay=stack])>.mid{grid-area:2/1}
+  .les:is([data-lay=side],[data-lay=stack])>.cell{grid-area:2/2}
+  .les:is([data-lay=side],[data-lay=stack])>:last-child{grid-area:2/3;align-self:center}
+  .les[data-lay=show] .say{margin-bottom:12px}
+  .les[data-lay=show] .mini-acts{margin-bottom:12px}
+  .les .mini-acts button{padding:0 12px;white-space:nowrap}
+}
+@media (min-width:900px) and (min-height:501px){
   .les[data-lay=side] .quiz{--max:72px}
   .task .sum{font-size:min(60px,100cqw/var(--em))}
   .les[data-lay=end]{padding-left:calc(50vw - 300px);padding-right:calc(50vw - 300px)}

@@ -114,7 +114,7 @@ const honest = (s: LessonStep): Set<number> => {
 };
 test('числа в тексте совпадают с тем, что делает соробан', () => each((s, _n, where) => {
   // «друзья 5», «не хватает до 10», «через 5», «больше 9» — про границы столбика, а не про пример
-  const text = s.text.replace(/друз\S* (5|10)/g, '').replace(/(до|через|меньше|поверх) (5|10)/g, '').replace(/больше 9/g, '').replace(/(\d)\u00A0(?=\d{3})/g, '$1'), ok = honest(s);
+  const text = s.text.replace(/друз\S* (5|10)/g, '').replace(/(до|через|меньше|поверх) (5 и 10|5|10)/g, '').replace(/больше 9/g, '').replace(/(\d)\u00A0(?=\d{3})/g, '$1'), ok = honest(s);
   for (const x of text.match(/\d+/g) ?? []) assert.ok(ok.has(Number(x)), `${where}: откуда ${x}? «${s.text}»`);
 }));
 
@@ -189,7 +189,7 @@ test('тексты короткие, на «вы», без восклицани�
     assert.ok(!/!|…|\.\./.test(t), `${where}: знаки`);
     assert.ok(!/(^|[^а-яё])(ты|тебе|тебя|твой|твоя|твоё|твои|давай|молодец|супер|отлично|легко|просто)([^а-яё]|$)/i.test(t), `${where}: слова`);
     assert.ok(!/-\d|\d-| - |–/.test(t), `${where}: дефис вместо минуса`);
-    assert.ok((t.match(/—/g) ?? []).length === 0, `${where}: тире`);
+    assert.ok(!t.replace(/^(Прибавить|Вычесть) — значит /, '').includes('—'), `${where}: тире`);
     assert.ok(/[.?]$/.test(t) && !/ {2}|\s$/.test(t) && /^[А-ЯЁ]/.test(t), `${where}: «${t}»`);
     assert.ok(!/\d{4}/.test(t), `${where}: у тысяч нужен пробел`);
     assert.ok(!/бусин|колонк|разряде планк|абакус|фишк|стержен/i.test(t), `${where}: чужой термин`);

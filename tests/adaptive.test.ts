@@ -38,7 +38,7 @@ test('цифр в числе больше, только когда уже быс
   let l = level(), before = l;
   while (l.digits === 1) { before = l; l = nextFlash(l, true); }
   assert.ok(before.ms <= 500 && before.count >= 12 && l.digits === 2 && l.ms > before.ms && l.count < before.count);
-  for (const [done, top] of [[0, 1], [10, 2], [28, 3], [30, 4]] as const) {
+  for (const [done, top] of [[0, 1], [23, 1], [24, 2], [28, 2], [29, 3], [30, 4]] as const) {
     l = firstFlash(done);
     for (let i = 0; i < 300; i++) l = nextFlashAt(l, true, done);
     assert.equal(l.digits, top, `done ${done}`);
@@ -84,7 +84,7 @@ test('серии вспышек: ровно count чисел на пройден
     const name = `done ${done} ${signs} ${count}×${digits}: ${p.terms.join(' ')}`, known = rulesAfter(Math.max(5, done));
     assert.equal(p.terms.length, count, name);
     assert.ok(p.rules.every((r) => known.includes(r)), name);
-    assert.ok(p.terms.every((x) => String(Math.abs(x)).length <= Math.min(digits, done < 6 ? 1 : done < 28 ? 2 : done < 30 ? 3 : 4)), name);
+    assert.ok(p.terms.every((x) => String(Math.abs(x)).length <= Math.min(digits, done < 24 ? 1 : done < 29 ? 2 : done < 30 ? 3 : 4)), name);
     let sum = 0;
     for (const x of p.terms) { sum += x; assert.ok(sum >= 0 && sum <= 99999, name); }
     // минус при выборе «только +» — лишь там, где одни плюсы невозможны
@@ -114,6 +114,9 @@ test('разминка', () => {
     assert.equal(set.length, 10);
     assert.ok(set.every((p) => p.terms.length > 1 && p.answer >= 0 && p.rules.every((r) => known.includes(r))), `done ${done}`);
     assert.ok(new Set(set.map((p) => p.terms.join())).size >= 9, `done ${done}: повторы`);
+    // 100–199 бывает только первым числом: занять через ноль иначе не у кого
+    assert.ok(set.every((p) => p.terms.every((t, i) => Math.abs(t) < 100 || (!i && t < 200))), `done ${done}: трёхзначные`);
+    if (done < 5) assert.ok(set.every((p) => p.terms.every((t) => t > 0)), `done ${done}: вычитание ещё не пройдено`);
   }
   const weak: RuleId[] = ['five+3', 'ten-8'];
   const set = warmupSet(progress(20, { 'five+3': stat(4, 6), 'ten-8': stat(5, 5), 'five+4': stat(20, 0), 'chain+1': stat(0, 9) }), seeded(2));
@@ -126,6 +129,7 @@ test('совет', () => {
   const a = (terms: number[], ok: boolean, ms = 4000): Answer => ({ problem: problem(terms), given: 0, ok, ms });
   const many = (n: number, f: (i: number) => Answer): Answer[] => Array.from({ length: n }, (_, i) => f(i));
   assert.equal(advice(many(10, () => a([3, 4], true)), {}), 'Без ошибок. Можно взять подход длиннее.');
+  assert.equal(advice(many(10, () => a([3, 4], true)), {}, false), 'Без ошибок.', 'у разминки длины нет');
   assert.equal(advice([...many(8, () => a([1, 1], true)), ...many(3, () => a([5, 6], true, 15000))], {}), 'Без ошибок. Дольше всего вы считали с формулой +6 = +1 − 5 + 10.');
   const trouble = [...many(7, () => a([11, 22], true)), ...many(3, () => a([4, 3], false))];
   assert.equal(advice(trouble, { 'five+3': stat(5, 5) }), 'Труднее всего далась формула +3 = +5 − 2. Завтра в разминке её будет больше.');

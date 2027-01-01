@@ -64,7 +64,7 @@ export const flashScreen = (nav: Nav, r: Extract<Route, { id: 'flash' }>): Scree
   const halt = () => {
     fresh(); limit.pause(); phase('halt');
     again = () => { limit.resume(); void series(cur!); };
-    between.replaceChildren(el('<p class="mid2">Серия остановлена</p>'), createChoice(['Ещё раз эту серию', again], ['Закончить', () => nav.close()]).el);
+    between.replaceChildren(el('<p class="mid2">Серия остановлена</p>'), createChoice(['Ещё раз эту серию', again], ['Закончить', () => answers.length ? finish() : nav.close()]).el);
   };
   box.addEventListener('pointerdown', (e) => { e.preventDefault(); if (s.dataset.phase === 'show') halt(); });
 

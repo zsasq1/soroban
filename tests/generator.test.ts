@@ -9,16 +9,17 @@ const seeded = (s: number) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imu
 const len = (n: number): number => String(Math.abs(n)).length;
 
 const check = (p: Problem, spec: Spec, name: string): void => {
-  const at = `${name}: ${p.terms.join(' ')}`, [lo, hi] = spec.digits;
+  const at = `${name}: ${p.terms.join(' ')}`, small = spec.short && p.terms.length > spec.short, top = spec.max ?? 99999;
+  const [lo, hi] = small ? [Math.min(2, spec.digits[0]), Math.min(2, spec.digits[1])] : spec.digits, [low, high] = spec.rest ?? [lo, hi];
   let sum = 0;
   p.terms.forEach((t, i) => {
     assert.ok(Number.isInteger(t) && t !== 0, at);
     // единственное исключение: для заёма через ноль первое число трёхзначное
     const longer = i === 0 && hi < 3 && p.rules.includes('chain-1') && t >= 100 && t < 200;
-    assert.ok(longer || (len(t) >= lo && len(t) <= hi), at);
+    assert.ok(longer || (len(t) >= (i ? low : lo) && len(t) <= (i ? high : hi)), at);
     assert.ok(i === 0 ? t > 0 : spec.signs === '±' || (spec.signs === '+') === (t > 0), at);
     sum += t;
-    assert.ok(sum >= 0 && sum <= 99999, at);
+    assert.ok(sum >= 0 && sum <= top, at);
   });
   assert.equal(p.answer, sum, at);
   assert.ok(p.terms.length >= spec.terms[0] && p.terms.length <= spec.terms[1], at);
@@ -94,11 +95,28 @@ test('условия тренировки растут и не уменьшаю�
     assert.deepEqual([...s.digits, ...s.terms], [1, 1, 2, 2]);
     assert.ok(s.allowed.every((r) => r.startsWith('direct')));
   }
-  assert.deepEqual([0, 5, 6, 27, 28, 30].map(digitsAfter), [1, 1, 2, 2, 3, 4]);
+  assert.deepEqual([0, 5, 6, 28, 29, 30].map(digitsAfter), [1, 1, 2, 2, 3, 4]);
 });
 
 test('уроки 12–24: переноса через 9 ещё нет', () => {
   for (let n = 12; n <= 24; n++) for (const p of makeSet(lessonSpec(n), 300, seeded(n))) assert.ok(!p.rules.some((r) => r.startsWith('chain')), p.terms.join(' '));
+});
+
+test('до урока 24 два двузначных с переходом не встречаются ни в уроках, ни в тренировке', () => {
+  const early = (p: Problem): boolean => p.rules.some((r) => r.startsWith('ten') || r.startsWith('mixed')) && (p.terms.slice(1).some((t) => Math.abs(t) > 9) || p.terms.reduce((s, t) => (s.push(s.at(-1)! + t), s), [0]).some((x) => x > 99));
+  for (let n = 12; n < 24; n++) {
+    for (const p of makeSet(lessonSpec(n), 500, seeded(n))) assert.ok(!early(p), `урок ${n}: ${p.terms.join(' ')}`);
+    for (const signs of ['+', '±'] as SignChoice[]) for (const p of makeSet(trainSpec(n, signs), 500, seeded(n))) assert.ok(!early(p), `done ${n}: ${p.terms.join(' ')}`);
+  }
+  assert.ok(makeSet(lessonSpec(24), 100, seeded(1)).some(early), 'в уроке 24 они есть');
+});
+
+test('длинные цепочки из чисел до двузначных, трёхзначных и четырёхзначных не больше трёх подряд', () => {
+  for (const done of [29, 30]) {
+    const set = makeSet(trainSpec(done, '±'), 600, seeded(done)), big = (p: Problem): boolean => p.terms.some((t) => Math.abs(t) > 199);
+    for (const p of set) assert.ok(p.terms.length <= 3 || !big(p), p.terms.join(' '));
+    assert.ok(set.some(big) && set.some((p) => p.terms.length === 5), `done ${done}`);
+  }
 });
 
 test('невыполнимые условия: всегда есть пример, и быстро', () => {

@@ -231,7 +231,7 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
         if (r.mode === 'warmup') data.warmupDay = today();
         if (r.mode === 'examples' || r.mode === 'flash') data.trainDay = today();
         data.records.streak = Math.max(data.records.streak, streak());
-        report = { ok, all, avgMs, prevAvgMs, record: record(r, ok, avgMs), points, streak: streak(), advice: advice(r.answers, data.rules) };
+        report = { ok, all, avgMs, prevAvgMs, record: record(r, ok, avgMs), points, streak: streak(), advice: advice(r.answers, data.rules, r.mode !== 'warmup' && r.amount !== 'time') };
       });
       return report;
     },
