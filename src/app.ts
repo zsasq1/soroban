@@ -50,7 +50,7 @@ class App implements Nav {
   constructor(root: HTMLElement, store: Store) {
     this.root = root; this.store = store;
     TABS.forEach(([id, name], i) => { const b = el(`<button data-tab="${id}">${mini(i + 1)}<span>${name}</span></button>`); this.bar.append(b); });
-    root.replaceChildren(this.body, this.bar); pressMini(this.bar, () => this.calm());
+    root.replaceChildren(this.body, this.bar); pressMini(this.bar);
     root.addEventListener('click', (e) => {
       const t = (e.target as Element).closest<HTMLElement>('[data-tab],[data-close],[data-sheet],[data-unsheet],.veil'); if (!t) return;
       if (t.dataset.tab) this.tab(t.dataset.tab as Tab);

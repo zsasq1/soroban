@@ -18,12 +18,13 @@ export const icon = {
 
 /** Значок вкладки: столбик соробана, на котором набрано v. Рисуется снизу вверх: верхняя косточка ближе к глазу */
 export const mini = (v: number): string => `<i class="mini" aria-hidden="true">${[3, 2, 1, 0].map((k) => `<b class="${k < v ? 'on' : k === v ? 'lone' : ''}" style="--k:${k}"></b>`).join('')}</i>`;
-/** Нажатый значок сбрасывает косточки, отпущенный набирает число. Короткое касание держим до конца сброса, иначе ход не разглядеть */
-export const pressMini = (bar: HTMLElement, calm: () => boolean): void => {
+/** Палец прижимает косточки к планке сразу, не дожидаясь смены раздела. Если раздел не открылся, они опускаются обратно */
+export const pressMini = (bar: HTMLElement): void => {
   bar.addEventListener('pointerdown', (e) => {
-    const m = (e.target as Element).closest('button')?.querySelector<HTMLElement>('.mini'); if (!m || e.button || calm()) return;
-    const id = m.dataset.down = String(e.timeStamp), t0 = performance.now(), off = new AbortController();
-    const up = (): void => { off.abort(); setTimeout(() => { if (m.dataset.down === id) delete m.dataset.down; }, Math.max(0, 110 - performance.now() + t0)); };
+    const b = (e.target as Element).closest('button'); if (!b || e.button) return;
+    const id = b.dataset.down = String(e.timeStamp), off = new AbortController();
+    // click приходит чуть позже pointerup: до него косточки держим, иначе они дёрнутся вниз и снова вверх
+    const up = (): void => { off.abort(); setTimeout(() => { if (b.dataset.down === id) delete b.dataset.down; }, 60); };
     for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, up, { signal: off.signal });
   });
 };
