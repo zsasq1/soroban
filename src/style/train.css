@@ -138,7 +138,7 @@ html.calm .ans .mine:empty::before{animation:none}
 @media (min-width:640px) and (max-height:500px){
   .narrow{display:grid;grid-template:auto auto auto 1fr auto/1fr 1fr;column-gap:24px}
   .narrow>*{grid-column:1/-1}
-  .narrow>.top{position:absolute;top:var(--pt);right:var(--side)}
+  .narrow>.top{grid-column:auto;position:absolute;top:var(--pt);right:var(--side)}
   .narrow>h3{grid-area:2/1;margin-top:0}
   .narrow>.opts{grid-area:3/1}
   .narrow>.opts~h3{grid-area:2/2}

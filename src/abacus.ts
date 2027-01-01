@@ -243,7 +243,8 @@ class Soroban implements AbacusView {
     if (!moves.length) return true;
     this.busy = true; this.fit();
     let H: HandView | null = null, k = 1;
-    if (wanted) { H = await Promise.race([loadHand(), this.wait(1500).then(() => null)]); if (off()) return false; }
+    // ждём только в первый раз: лучше пауза, чем показ без руки
+    if (wanted) { H = await Promise.race([loadHand(), this.wait(3000).then(() => null)]); if (off()) return false; }
     if (H && this.el.isConnected) {
       if (owner && owner !== this) owner.stop();
       owner = this; this.withHand = true; H.calm = calm(); k = this.stage(H);
