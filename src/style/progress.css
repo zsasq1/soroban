@@ -22,13 +22,19 @@
 .howto .row+.row::before{left:42px}
 .howto b{font-weight:600}
 .howto svg{vertical-align:-3px;margin-left:3px;color:var(--pine)}
+/* четыре строки дня и «Продолжить» помещаются без прокрутки и в Safari с панелями */
+@media (max-height:740px){
+  .day{gap:6px}
+  .line{min-height:50px}
+  .streak{min-height:48px;padding-bottom:10px}
+}
 @media (max-height:620px){
   .today h1{margin-bottom:10px}
-  .day{gap:8px}
-  .line{min-height:48px}
-  .now{padding:16px 20px 18px}
-  .now strong{font-size:26px;margin-bottom:12px}
-  .streak{min-height:44px;padding-bottom:8px}
+  .day{gap:2px;padding-bottom:4px}
+  .line{min-height:44px}
+  .now{padding:14px 20px 16px}
+  .now strong{font-size:25px;margin:4px 0 10px}
+  .streak{min-height:40px;padding-bottom:6px}
   .today .lead{margin-bottom:10px;font-size:15px}
   .howto{margin-bottom:10px}
   .howto .row{min-height:44px;padding-block:7px}

@@ -3,12 +3,17 @@ import type { Answer, Move, Nav, Route, Screen, Step } from '../types.ts';
 import { createAbacus } from '../abacus.ts';
 import { LESSONS } from '../course.ts';
 import { colsFor, explain, formulaOf, movesToSet, rulesInStep } from '../engine.ts';
-import { $, Life, MINUS, el, expr, num, sec, topBar } from '../ui.ts';
-import { emOf } from './pad.ts';
-import { SEC, flashLevel, levelWords, secWords } from './train.ts';
+import { answerText, lineOf } from '../tasks.ts';
+import { $, Life, MINUS, el, expr, nb, num, sec, topBar } from '../ui.ts';
+import { createLadder } from './ladder.ts';
+import { billView, emOf } from './pad.ts';
+import { SEC, WHOLE, flashLevel, levelWords, secWords } from './train.ts';
 
 /** формулу «+3 = +5 − 2» нельзя рвать между строками */
 const solid = (t: string): string => t.replace(/ ([=+−]) /g, '\u00A0$1\u00A0');
+
+/** строка ошибки: пример с ответом и что ответил человек */
+export const wrongRow = (a: Answer): string => `<span class="grow">${nb(lineOf(a.problem))}<small>Вы ответили ${a.given === null ? 'не сразу' : answerText(a.problem, a.given)}</small></span><span class="why">Разобрать</span>`;
 
 /* ---------- Итоги ---------- */
 
@@ -19,7 +24,7 @@ export const resultsScreen = (nav: Nav, r: Extract<Route, { id: 'results' }>): S
   const line = (html: string, cls = ''): HTMLElement => { const d = el(`<div class="${cls}" style="--i:${i++}">${html}</div>`); box.append(d); return d; };
 
   line(`<h1 class="huge">${report.ok} <small>из ${report.all}</small></h1>`);
-  if (!flash) line(`<span class="mid2">${secWords(report.avgMs)} на пример</span>`);
+  if (!flash) line(`<span class="mid2">${secWords(report.avgMs)} на ${mode === 'tasks' ? 'задачу' : 'пример'}</span>`);
   else if (result.bestFlash) line(`<span class="mid2">${levelWords(result.bestFlash)}</span>`);
   const diff = report.prevAvgMs === null ? 0 : Math.round(report.prevAvgMs / 100) - Math.round(report.avgMs / 100);
   if (report.record) line(`<span><b class="rec">Новый рекорд.</b> <span></span></span>`).querySelector('span span')!.textContent = report.record;
@@ -28,19 +33,21 @@ export const resultsScreen = (nav: Nav, r: Extract<Route, { id: 'results' }>): S
 
   const list = el('<div class="group plain scrolls"></div>');
   for (const a of bad) {
-    const row = el(`<button type="button" class="row"><span class="grow">${expr(a.problem.terms)}\u00A0=\u00A0${num(a.problem.answer)}<small>Вы ответили ${a.given === null ? 'не сразу' : num(a.given)}</small></span><span class="why">Разобрать</span></button>`);
+    const row = el(`<button type="button" class="row">${wrongRow(a)}</button>`);
     row.addEventListener('click', () => nav.over({ id: 'explain', answer: a })); list.append(row);
   }
   // без ошибок на месте списка — чем ещё хорош подход
   if (!bad.length && answers.length) {
-    const facts: [string, string][] = [[flash ? 'Самый быстрый ответ' : 'Самый быстрый пример', `${sec(Math.max(100, Math.min(...answers.map((a) => a.ms))))}\u00A0с`], ['Дней подряд', String(report.streak)], ['Очки', `+${num(report.points)}`]];
+    const facts: [string, string][] = [[flash ? 'Самый быстрый ответ' : mode === 'tasks' ? 'Самая быстрая задача' : 'Самый быстрый пример', `${sec(Math.max(100, Math.min(...answers.map((a) => a.ms))))}\u00A0с`], ['Дней подряд', String(report.streak)], ['Очки', `+${num(report.points)}`]];
     for (const [name, value] of facts) list.append(el(`<div class="row"><span class="grow">${name}</span><span class="dim">${value}</span></div>`));
   }
   if (list.firstChild) { const w = line('', bad.length ? 'list' : 'list facts'); w.append(list); }
   line('<span class="dim"></span>').firstElementChild!.textContent = solid(report.advice);
 
   if (mode === 'warmup') { if (done < LESSONS.length) more('К уроку', () => nav.open({ id: 'lesson', n: done + 1 })); }
-  else if (mode !== 'lesson') more('Ещё подход', () => nav.open({ id: flash ? 'flash' : 'examples', amount: result.amount, signs: result.signs }));
+  else if (mode !== 'lesson') more('Ещё подход', () => nav.open(flash ? { id: 'flash', amount: result.amount, signs: result.signs } : mode === 'table' ? { id: 'drill', all: result.amount === WHOLE } : mode === 'tasks' ? { id: 'tasks' } : { id: 'examples', amount: result.amount, ops: result.ops! }));
+  // после таблицы интереснее карта: на ней видно, какие клетки закрылись
+  if (mode === 'table') more('Карта таблицы', () => nav.open({ id: 'table' }));
   function more(name: string, go: () => void): void { const b = el(`<button type="button" class="txt">${name}</button>`); b.addEventListener('click', go); ends.append(b); }
 
   return { el: s, key(e) { if (e.key !== 'Enter' || e.repeat || e.target instanceof HTMLButtonElement) return false; nav.close(); return true; } };
@@ -89,7 +96,32 @@ export const partsOf = (a: Answer, cols: number): Part[] => {
   return parts;
 };
 
+/** разбор задания второй части: те же шаги, но строками; условие задачи остаётся наверху */
+const climbScreen = (nav: Nav, { problem: p, given, ok }: Answer): Screen => {
+  const { rows, text, why } = p.task!, sum = nb(lineOf(p)), said = ok || given === null ? '' : `<p class="hint">Вы ответили ${answerText(p, given).replace(/\.$/, '')}.</p>`;
+  const s = el(`<section class="screen full exp${rows ? ' tale' : ''}">${topBar()}${rows ? `<div class="story">${billView(rows)}<p class="q">${nb(text)}</p></div>` : `<div class="sum" style="--em:${emOf(sum).toFixed(2)}">${sum}</div>`}
+    <div class="mid"></div><div class="say"><div class="now-step" aria-live="polite"></div></div>
+    <div class="pair"><button type="button" class="cap quiet">Назад</button><button type="button" class="cap">Дальше</button></div></section>`);
+  const say = $(s, '.say'), now = $(say, '.now-step'), lad = createLadder(() => nav.calm()), [back, on] = s.querySelectorAll<HTMLButtonElement>('.pair .cap') as unknown as [HTMLButtonElement, HTMLButtonElement], end = why.length - 1;
+  const html = (i: number): string => `<p><span class="sr">${nb(why[i]![0])}. </span>${nb(why[i]![1])}</p>${i === end ? said : ''}`; let at = 0;
+  why.forEach((_, i) => say.prepend(el(`<div class="sizer" aria-hidden="true">${html(i)}</div>`))); $(s, '.mid').append(lad.el);
+  const draw = () => { lad.show(why.slice(0, at + 1).map(([l]) => l)); now.replaceChildren(el(`<div class="swap">${html(at)}</div>`)); back.disabled = !at; on.textContent = at === end ? 'Понятно' : 'Дальше'; };
+  const go = (by: number) => { if (at + by > end) return nav.closeOver(); if (at + by >= 0) { at += by; draw(); } };
+  back.addEventListener('click', () => go(-1)); on.addEventListener('click', () => go(1));
+  return { el: s, start: draw, key: (e) => arrows(e, go, at < end) };
+};
+/** стрелки листают разбор, Enter ведёт дальше; стрелка вправо на последнем шаге не закрывает */
+export const arrows = (e: KeyboardEvent, go: (by: number) => void, more = true): boolean => {
+  if (e.repeat) return /^(Arrow(Left|Right)|Enter)$/.test(e.key);
+  if (e.key === 'ArrowLeft') go(-1);
+  else if (e.key === 'ArrowRight') { if (more) go(1); }
+  else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) go(1);
+  else return false;
+  return true;
+};
+
 export const explainScreen = (nav: Nav, r: Extract<Route, { id: 'explain' }>): Screen => {
+  if (r.answer.problem.task) return climbScreen(nav, r.answer);
   const { terms, answer } = r.answer.problem, cols = colsFor(terms), parts = partsOf(r.answer, cols), life = new Life();
   const words = terms.map((t, i) => `<span>${i ? expr([0, t]).slice(2) : num(t)}</span>`).join(' ');
   const s = el(`<section class="screen full exp">${topBar()}<div class="sum" role="img" aria-label="${expr(terms)} = ${num(answer)}" style="--em:${emOf(`${expr(terms)} = ${num(answer)}`).toFixed(2)}">${words} <b>=\u00A0${num(answer)}</b></div>
@@ -120,11 +152,6 @@ export const explainScreen = (nav: Nav, r: Extract<Route, { id: 'explain' }>): S
   return {
     el: s, start: draw,
     stop() { turn++; life.end(); ab.stop(); ab.destroy(); },
-    key(e) {
-      if (e.key === 'ArrowLeft') go(-1);
-      else if (e.key === 'ArrowRight' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) { if (e.key !== 'ArrowRight' || at < parts.length - 1) go(1); }
-      else return false;
-      return true;
-    },
+    key: (e) => arrows(e, go, at < parts.length - 1),
   };
 };

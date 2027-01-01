@@ -1,0 +1,119 @@
+/* ---------- Вторая часть: таблица, лесенка, проценты, задачи. Утверждено в макете ---------- */
+:root{--gap-bg:#fff}
+@media (prefers-color-scheme:dark){:root{--gap-bg:#000}}
+
+/* Вкладка «Тренировка»: пять строк */
+.five .cascade{display:grid;gap:10px;flex:none}
+.five .big{min-height:clamp(70px,(100dvh - var(--tabs) - 140px)/5,92px);margin:0;flex:none}
+.five .big strong{font-size:22px}
+.five .big:disabled{color:var(--dim)}
+.five .big:disabled strong{font-weight:600}
+.peek{display:grid;grid-template-columns:repeat(8,6px);gap:1.5px;flex:none}
+.peek i{height:6px;border-radius:1.5px}
+/* насколько выучена клетка: один тон от пустой к полной. k0 — ещё не спрашивали */
+.k0{background:var(--soft);color:var(--dim)}
+.k1{background:var(--gap-bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--pine)}
+.k2{background:color-mix(in srgb,var(--pine) 34%,var(--card));color:var(--ink)}
+.k3{background:var(--pine);color:var(--on-pine)}
+.peek .k1{box-shadow:inset 0 0 0 1px var(--pine)}
+
+/* Таблица умножения */
+.tbl{--cell:clamp(28px,(100dvh - var(--pt) - var(--pb) - 388px)/8,36px)}
+.tbl h1{font-size:28px;margin:0 0 14px;flex:none}
+.grid{display:grid;grid-template-columns:22px repeat(8,1fr);gap:3px;flex:none}
+.grid span{display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--dim);height:var(--cell);transition:color 120ms ease}
+.grid span.hot{color:var(--ink)}
+.grid span.h{height:22px}
+.grid button{height:var(--cell);border-radius:9px;font-size:15px;font-weight:600;transition:opacity 160ms ease}
+.grid.picked button:not(.sel){opacity:.34}
+.key{display:flex;justify-content:center;gap:18px;margin-top:12px;font-size:13px;color:var(--dim);flex:none}
+.key span{display:flex;align-items:center;gap:6px}
+.key i{width:12px;height:12px;border-radius:3.5px}
+.tip{text-align:center;padding:0 8px}
+.tbl .tip{flex:1;display:grid;align-content:center;min-height:0}
+.tip .eq{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
+.tip p,p.tip{margin:0;font-size:17px;text-wrap:balance}
+/* ошибка в таблице: подсказка встаёт на место панели, кнопка остаётся внизу */
+.choice:has(>.tip){height:100%;grid-template-rows:1fr auto}
+.choice>.tip{align-self:center}
+
+/* низкий экран: заголовок рядом с крестиком, кнопки в ряд. Телефон набок: карта слева, подсказка и кнопки справа */
+@media (max-height:620px){
+  .tbl{--cell:clamp(26px,(100dvh - var(--pt) - var(--pb) - 290px)/8,36px)}
+  .tbl h1{position:absolute;top:calc(var(--pt) + 8px);font-size:24px}
+  .tbl .ends{grid-template-columns:1fr 1fr;align-items:center;gap:10px}
+  .tbl .txt{font-size:15px;line-height:1.2}
+}
+@media (min-width:640px) and (max-height:500px){
+  .tbl{--cell:clamp(24px,(100dvh - var(--pt) - var(--pb) - 106px)/8,36px);display:grid;grid-template:48px auto 1fr auto/1.2fr 1fr;column-gap:28px}
+  .tbl>.top{grid-column:1/-1}
+  .tbl>.grid{grid-area:2/1/-1/2}
+  .tbl>:is(.key,.tip,.ends){grid-column:2}
+  .tbl>.key{margin-top:4px}
+}
+@media (min-width:900px) and (min-height:501px){.tbl{padding-inline:calc(50vw - 300px)}}
+
+/* Урок с соробаном: приглушённые цифры, подписи под делением */
+.say .eq .off{opacity:.32}
+.marks{position:absolute;left:14px;top:100%;display:grid;grid-template-columns:calc(var(--w)*var(--q)) calc(var(--w)*var(--b));column-gap:var(--w);margin-top:10px;font-size:15px;line-height:1.35;text-align:center;color:var(--dim);pointer-events:none}
+/* узкий столбик: слово шире него и выступает поровну в обе стороны */
+.marks span{justify-self:center;white-space:nowrap}
+.marks b{display:block;font-size:22px;font-weight:600;color:var(--ink);line-height:1.2}
+/* подписи висят под рамой */
+.les .mid.low{padding-bottom:58px}
+
+/* Лесенка: приём или разбор задачи по строкам */
+.climb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3dvh,26px);width:100%;min-height:0}
+.lad{display:flex;flex-direction:column;align-items:center;gap:clamp(4px,1.2dvh,10px);font-weight:700;letter-spacing:-.02em;text-align:center}
+.lad div{font-size:min(26px,300px/var(--em));line-height:1.2;opacity:.42;white-space:nowrap;transition:opacity 200ms ease}
+.lad div:last-child{font-size:min(40px,340px/var(--em));opacity:1;animation:reveal 360ms var(--out) backwards}
+.bill{width:100%;flex:none}
+.bill .row{min-height:46px}
+.bill .row b{font-weight:600;white-space:nowrap}
+.climb .bill,.exp .bill{max-width:440px}
+.climb .bill .row,.exp .bill .row{min-height:clamp(32px,5.4dvh,44px);padding-block:4px}
+.les[data-lay=show]>.mid:has(>.climb)+.say{margin-top:14px}
+
+/* Проценты: целое из десяти косточек. --u — место одной косточки */
+.les>.whole{container-type:size;align-self:stretch}
+.les[data-lay=show]>.whole+.say{margin-top:14px}
+.ten{--u:clamp(18px,(100cqh - 26px)/10.83,36px);display:flex;align-items:stretch;gap:22px}
+.ten .frame{width:calc(var(--u)*2.45 + 24px);padding:12px;border-radius:9px;flex:none;
+  background:linear-gradient(100deg,rgba(255,255,255,.07),transparent 30%,rgba(0,0,0,.14) 60%,rgba(255,255,255,.05)),linear-gradient(var(--frame1),var(--frame2));box-shadow:0 12px 26px -12px rgba(20,12,6,.5)}
+.ten .hole{position:relative;height:calc(var(--u)*10.83);background:var(--bg);border-radius:2px;overflow:hidden;box-shadow:inset 0 2px 5px rgba(0,0,0,.3)}
+.ten .rod{left:calc(50% - 2px)}
+.ten .bead{left:3px;width:calc(100% - 6px);height:calc(var(--u) - 1px);background:none;transition:transform 260ms var(--out)}
+/* под бледной косточкой спица не просвечивает */
+.ten .bead::before,.ten .bead::after{content:"";position:absolute;inset:0}
+.ten .bead:not(.part)::before{background:var(--bg);clip-path:polygon(0 50%,22% 0,78% 0,100% 50%,78% 100%,22% 100%)}
+.ten .bead::after{background:var(--bead) 0 0/100% 100%;opacity:var(--o,1);transition:opacity 260ms ease}
+.ten .bead.part{z-index:3}
+.ten ul{position:relative;list-style:none;margin:0;padding:0;width:166px}
+.ten li{position:absolute;left:0;top:calc(12px + var(--u)*var(--at)*1.1);display:flex;align-items:baseline;gap:10px;height:var(--u);line-height:var(--u);white-space:nowrap;animation:reveal 360ms var(--out) 120ms backwards}
+.ten li span{color:var(--dim);font-size:17px;width:2.7em}
+.ten li.total::before{content:"";position:absolute;left:0;right:0;top:-3px;height:2px;border-radius:1px;background:var(--dim);opacity:.45}
+.ten li b{font-size:min(28px,var(--u)*.86);letter-spacing:-.02em}
+
+/* Пример второй части и бледнеющая подсказка под ним: строкам подсказки панель цифр уступает немного места */
+.full:has(.hinted){--k:clamp(50px,(100dvh - var(--pt) - var(--pb) - 322px)/4.46,78px)}
+.line1,.story{display:flex;flex-direction:column;align-items:center;width:100%;flex:none}
+.tips{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:8px;font-size:19px;font-weight:600;line-height:1.3;color:var(--dim);text-align:center;opacity:var(--tip,1);transition:opacity 300ms ease}
+.tips span{display:block}
+.ans .unit{margin-left:-26px;color:var(--dim)}
+.ans .unit:empty{display:none}
+.ans .unit.word{font-size:.5em}
+
+/* Задачи: чек сверху, вопрос, ответ */
+.story .q{font-size:22px;font-weight:700;letter-spacing:-.01em;margin:14px 4px 0;text-align:center;text-wrap:balance}
+.quiz.tale{--max:54px}
+/* условие занимает место, поэтому панель цифр чуть ниже, а строки чека ужимаются под остаток высоты */
+.full:has(.tale){--k:clamp(50px,(100dvh - var(--pt) - var(--pb) - 350px)/4.46,72px)}
+.tale .bill .row{min-height:clamp(26px,10.5cqh,46px);padding-block:2px}
+.tale .q{font-size:20px;margin-top:10px}
+.tale .ans{--h:54px;margin-top:6px}
+.tale .tips{margin-top:6px;font-size:17px}
+.exp>.story .q{font-size:19px;margin-top:10px}
+.opts.many{gap:3px}
+.opts.many button{font-size:22px}
+.lvl{display:flex;justify-content:space-between;gap:12px}
+.f2.s{font-size:16px}

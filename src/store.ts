@@ -1,14 +1,15 @@
 /* Хранение прогресса: localStorage, серия дней, очки, рекорды, копия в файл */
-import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, Mode, Progress, RuleId, RuleStat, SessionReport, SessionResult, SignChoice, Store } from './types.ts';
+import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, Mode, Ops, Progress, RuleStat, SessionReport, SessionResult, SignChoice, Store } from './types.ts';
 import { LESSONS, kyuAfter } from './course.ts';
-import { advice } from './adaptive.ts';
+import { advice, tableAdvice } from './adaptive.ts';
+import { pairOf } from './tasks.ts';
 import { plural, sec } from './ui.ts';
 
 export const KEY = 'soroban';
 export const BROKEN = 'soroban-broken';
 export const MAX_FILE = 2 * 1024 * 1024;
 export const TOO_BIG = 'Файл слишком большой: копия прогресса занимает меньше 2 МБ.';
-const SITE = 'Соробан', MAX_DAYS = 400, MAX_MS = 60_000, PASS = 0.9;
+const SITE = 'Соробан', MAX_DAYS = 400, MAX_MS = 60_000, /** двузначное на двузначное в уме бывает дольше минуты */ LONG = 300_000, PASS = 0.9;
 
 /** timed — сколько ответов вошло в ms. Вспышки и чтение чисел сюда не входят: их время не про скорость счёта */
 export interface Day extends DayStat { timed?: number }
@@ -21,8 +22,8 @@ export interface Saved extends Progress {
   older: number;
 }
 export const empty = (): Saved => ({
-  v: 1, done: 0, draft: null, rules: {}, days: [], points: 0, flash: { '+': null, '±': null }, records: { flash: {}, examples: {}, streak: 0 },
-  lastAvg: {}, warmupDay: null, trainDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '±' } }, lessonDay: null, older: 0,
+  v: 1, done: 0, draft: null, rules: {}, skills: {}, table: {}, days: [], points: 0, flash: { '+': null, '±': null }, records: { flash: {}, examples: {}, streak: 0 },
+  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '±', ops: '+-' } }, lessonDay: null, older: 0,
 });
 
 /* ---------- Даты: только строки «2027-01-31», поэтому перевод часов ничего не сдвигает ---------- */
@@ -51,7 +52,7 @@ type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj | null => x !== null && typeof x === 'object' && !Array.isArray(x) ? x as Obj : null;
 const within = (x: unknown, min: number, max: number): x is number => typeof x === 'number' && x >= min && x <= max;
 const int = (x: unknown, min: number, max: number): x is number => within(x, min, max) && Number.isInteger(x);
-const BIG = 1e9, RULE = /^(direct|five|ten|mixed|chain)[+-][1-9]$/, AVG = /^[a-z]+:(10|20|50|time):[+±](:\d\d?)?$/;
+const BIG = 1e9, RULE = /^(direct|five|ten|mixed|chain)[+-][1-9]$/, AVG = /^[a-z]+:(10|20|50|time):[-+±*/%]{1,5}(:\d\d?)?$/, OPS = /^(?=.)\+?-?\*?\/?%?$/, TOPIC = /^(3[1-9]|[45]\d|60)$/, PAIR = /^([2-9])([2-9])$/;
 const isAmount = (x: unknown): x is Amount => x === 10 || x === 20 || x === 50 || x === 'time';
 const isSigns = (x: unknown): x is SignChoice => x === '+' || x === '±';
 const STAGES: readonly LessonStage[] = ['show', 'image', 'hands', 'fade', 'test', 'fix'];
@@ -72,8 +73,12 @@ const check = (x: Obj): { data: Saved; bad: string[] } => {
     need('незаконченный урок', int(d.n, 1, Math.min(p.done + 1, LESSONS.length)) && STAGES.includes(d.stage as LessonStage) && ['step', 'ok', 'bad', 'fade'].every((k) => int(d[k], 0, BIG)),
       () => p.draft = { n: d.n, stage: d.stage, step: d.step, ok: d.ok, bad: d.bad, fade: d.fade } as LessonDraft);
   }
-  dict('приёмы', x.rules, RULE, (y) => { const r = obj(y); return !!r && int(r.ok, 0, BIG) && int(r.bad, 0, BIG) && within(r.ms, 0, MAX_MS) && Array.isArray(r.last) && r.last.length <= 20 && r.last.every((b) => b === 0 || b === 1); },
-    (k, { ok, bad, last, ms }: RuleStat) => p.rules[k as RuleId] = { ok, bad, last: [...last], ms });
+  const stat = (y: unknown): boolean => { const r = obj(y); return !!r && int(r.ok, 0, BIG) && int(r.bad, 0, BIG) && within(r.ms, 0, LONG) && Array.isArray(r.last) && r.last.length <= 20 && r.last.every((b) => b === 0 || b === 1); };
+  const into = (to: Partial<Record<string, RuleStat>>) => (k: string, { ok, bad, last, ms }: RuleStat): void => { to[k] = { ok, bad, last: [...last], ms }; };
+  dict('приёмы', x.rules, RULE, stat, into(p.rules));
+  // этих частей нет в прогрессе, записанном до второй части
+  if (x.skills !== undefined) dict('темы', x.skills, TOPIC, stat, into(p.skills));
+  if (x.table !== undefined) dict('таблица', x.table, PAIR, stat, (k: string, s: RuleStat) => { if (k[0]! <= k[1]!) into(p.table)(k, s); });
   if (Array.isArray(x.days)) {
     const by = new Map<string, Day>();
     for (const y of x.days as unknown[]) {
@@ -90,18 +95,20 @@ const check = (x: Obj): { data: Saved; bad: string[] } => {
     if (!fl || fl[s] !== null) need('вспышки', !!l && within(l.ms, 1, MAX_MS) && int(l.count, 1, 1000) && int(l.digits, 1, 9) && int(l.ups, 0, BIG) && int(l.fails, 0, BIG),
       () => { const { ms, count, digits, ups, fails } = l as unknown as FlashLevel; p.flash[s] = { ms, count, digits, ups, fails }; });
   }
-  const rec = obj(x.records) ?? {}, time = (y: unknown): boolean => within(y, 1, MAX_MS);
+  const rec = obj(x.records) ?? {}, time = (y: unknown): boolean => within(y, 1, LONG);
   dict('рекорды', rec.flash, /^[1-9]\d{0,2}$/, time, (k, y) => p.records.flash[k] = y);
-  dict('рекорды', rec.examples, /^(10|20|50|time)$/, time, (k, y) => p.records.examples[k] = y);
+  dict('рекорды', rec.examples, /^(10|20|50|time)x?$/, time, (k, y) => p.records.examples[k] = y);
   need('рекорды', int(rec.streak, 0, BIG), () => p.records.streak = rec.streak as number);
-  dict('прошлые подходы', x.lastAvg, AVG, (y) => within(y, 0, MAX_MS), (k, y) => p.lastAvg[k] = y);
-  for (const k of ['warmupDay', 'trainDay', 'lessonDay'] as const) if (x[k] !== null && x[k] !== undefined) need('дни', isDate(x[k]), () => p[k] = x[k] as string);
+  dict('прошлые подходы', x.lastAvg, AVG, (y) => within(y, 0, LONG), (k, y) => p.lastAvg[k] = y);
+  for (const k of ['warmupDay', 'trainDay', 'tableDay', 'lessonDay'] as const) if (x[k] !== null && x[k] !== undefined) need('дни', isDate(x[k]), () => p[k] = x[k] as string);
   if (x.older !== undefined) need('дни', int(x.older, 0, BIG), () => p.older = x.older as number);
   const s = obj(x.settings) ?? {}, setup = obj(s.setup) ?? {};
   need('настройки', typeof s.motion === 'boolean', () => p.settings.motion = s.motion as boolean);
   need('настройки', typeof s.installSeen === 'boolean', () => p.settings.installSeen = s.installSeen as boolean);
   need('настройки', isAmount(setup.amount), () => p.settings.setup.amount = setup.amount as Amount);
   need('настройки', isSigns(setup.signs), () => p.settings.setup.signs = setup.signs as SignChoice);
+  if (setup.ops === undefined) p.settings.setup.ops = p.settings.setup.signs === '+' ? '+' : '+-';
+  else need('настройки', typeof setup.ops === 'string' && OPS.test(setup.ops), () => p.settings.setup.ops = setup.ops as Ops);
   return { data: p, bad: [...lost] };
 };
 const parse = (text: string): Obj | null => { try { return obj(JSON.parse(text)); } catch { return null; } };
@@ -119,11 +126,12 @@ export const readCopy = (text: string): { data: Saved; date: string | null } | {
 
 /* ---------- Очки ---------- */
 /** Верный ответ даёт от 1 до 5 очков по самому трудному приёму в примере:
- *  прямой 1, друзья 5 — 2, друзья 10 — 3, через 5 и 10 — 4, перенос дальше — 5. Сданный зачёт урока даёт ещё 50. */
+ *  прямой 1, друзья 5 — 2, друзья 10 — 3, через 5 и 10 — 4, перенос дальше — 5. Клетка таблицы 1, темы второй части 5–7.
+ *  Сданный зачёт урока даёт ещё 50. */
 const PRICE: Record<Kind, number> = { direct: 1, five: 2, ten: 3, mixed: 4, chain: 5 };
-const price = (a: Answer): number => a.ok ? Math.max(1, ...a.problem.rules.map((r) => PRICE[r.slice(0, -2) as Kind])) : 0;
+const price = (a: Answer): number => !a.ok ? 0 : a.problem.task ? (a.problem.task.n ? 4 + Math.ceil((a.problem.task.n - 30) / 10) : 1) : Math.max(1, ...a.problem.rules.map((r) => PRICE[r.slice(0, -2) as Kind]));
 
-const capped = (a: Answer): number => Math.min(MAX_MS, Math.max(0, a.ms || 0));
+const capped = (a: Answer): number => Math.min(a.problem.task ? LONG : MAX_MS, Math.max(0, a.ms || 0));
 const faster = (ms: number): string => { const s = sec(ms); return s === '0' ? 'Чуть быстрее прошлого рекорда.' : `На ${s} ${s.includes(',') ? 'секунды' : plural(+s, 'секунду', 'секунды', 'секунд')} быстрее прошлого рекорда.`; };
 
 type Disk = Pick<Storage, 'getItem' | 'setItem'>;
@@ -167,14 +175,24 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
 
   const streak = (): number => { const r = run(data.days, today()); return r.n + (r.whole ? data.older : 0); };
 
+  const bump = (book: Partial<Record<string, RuleStat>>, id: string, ok: boolean, ms: number, pace: number): void => {
+    const s = book[id] ??= { ok: 0, bad: 0, last: [], ms: 0 };
+    if (ok) s.ok++; else s.bad++;
+    s.last = [...s.last, ok ? 1 as const : 0 as const].slice(-20);
+    if (pace) s.ms = Math.round(s.ms ? s.ms + (ms - s.ms) * pace : ms);
+  };
   const note = (a: Answer, timed: boolean): void => {
+    const t = a.problem.task;
+    if (t) {
+      if (t.n) bump(data.skills, String(t.n), a.ok, capped(a), 0.2);
+      // 56 ÷ 8 — та же клетка, что 7 × 8. Время ошибки ничего не говорит о том, помнит ли человек ответ
+      else if (t.calc) bump(data.table, t.calc[1] === '×' ? pairOf(t.calc[0], t.calc[2]) : pairOf(a.problem.answer, t.calc[2]), a.ok, capped(a), a.ok ? 0.5 : 0);
+      return;
+    }
     const hard = a.problem.rules.some((r) => !r.startsWith('direct')), ms = capped(a);
     for (const id of a.problem.rules) {
       if (!a.ok && hard && id.startsWith('direct')) continue;
-      const s = data.rules[id] ??= { ok: 0, bad: 0, last: [], ms: 0 };
-      if (a.ok) s.ok++; else s.bad++;
-      s.last = [...s.last, a.ok ? 1 as const : 0 as const].slice(-20);
-      if (timed) s.ms = Math.round(s.ms ? s.ms + (ms - s.ms) * 0.2 : ms);
+      bump(data.rules, id, a.ok, ms, timed ? 0.2 : 0);
     }
   };
 
@@ -192,7 +210,7 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
 
   const record = (r: SessionResult, ok: number, avg: number): string | null => {
     let book: Record<string, number> | null = null, key = '', ms = 0;
-    if (r.mode === 'examples' && r.answers.length >= 10 && ok / r.answers.length >= 0.9) { book = data.records.examples; key = String(r.amount); ms = avg; }
+    if (r.mode === 'examples' && r.answers.length >= 10 && ok / r.answers.length >= 0.9) { book = data.records.examples; key = r.amount + (/[*/%]/.test(r.ops ?? '') ? 'x' : ''); ms = avg; }
     if (r.mode === 'flash' && r.bestFlash) { book = data.records.flash; key = String(r.bestFlash.count); ms = r.bestFlash.ms; }
     if (!book || ms <= 0) return null;
     const was = book[key]; if (was !== undefined && ms >= was) return null;
@@ -223,15 +241,16 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
       const avgMs = Math.round(r.answers.reduce((s, a) => s + capped(a), 0) / all);
       let report = {} as SessionReport;
       change(() => {
-        const key = avgKey(r.mode, r.amount, r.signs, r.lesson), prevAvgMs = data.lastAvg[key] ?? null;
+        const key = avgKey(r.mode, r.amount, r.ops === undefined ? r.signs : r.ops === '+-' ? '±' : r.ops, r.lesson), prevAvgMs = data.lastAvg[key] ?? null;
         for (const a of r.answers) note(a, r.mode !== 'flash' && a.problem.terms.length > 1);
         addDay(r, ok);
         const points = r.answers.reduce((s, a) => s + price(a), 0) + (r.mode === 'lesson' && ok / all >= PASS ? 50 : 0);
         data.points = Math.min(BIG, data.points + points); data.lastAvg[key] = avgMs;
         if (r.mode === 'warmup') data.warmupDay = today();
-        if (r.mode === 'examples' || r.mode === 'flash') data.trainDay = today();
+        if (r.mode === 'examples' || r.mode === 'flash' || r.mode === 'tasks') data.trainDay = today();
+        if (r.mode === 'table') data.tableDay = today();
         data.records.streak = Math.max(data.records.streak, streak());
-        report = { ok, all, avgMs, prevAvgMs, record: record(r, ok, avgMs), points, streak: streak(), advice: advice(r.answers, data.rules, r.mode !== 'warmup' && r.amount !== 'time') };
+        report = { ok, all, avgMs, prevAvgMs, record: record(r, ok, avgMs), points, streak: streak(), advice: r.mode === 'table' ? tableAdvice(data.table) : advice(r.answers, data.rules, (r.mode === 'examples' || r.mode === 'flash') && r.amount !== 'time') };
       });
       return report;
     },
@@ -241,4 +260,4 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
   };
 };
 /** У зачётов ещё и номер урока: сравнивать первый урок с двадцатым бессмысленно */
-const avgKey = (mode: Mode, amount: Amount, signs: SignChoice, lesson?: number): string => `${mode}:${amount}:${signs}${lesson ? `:${lesson}` : ''}`;
+const avgKey = (mode: Mode, amount: Amount, signs: SignChoice | Ops, lesson?: number): string => `${mode}:${amount}:${signs}${lesson ? `:${lesson}` : ''}`;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Answer, RuleId, SessionResult, Store } from '../src/types.ts';
 import { BROKEN, KEY, MAX_FILE, createStore, empty, readCopy, shift, weekday, type Saved } from '../src/store.ts';
+import { makeTask, tableTask } from '../src/tasks.ts';
 
 const disk = (start?: string) => { const m = new Map<string, string>(start === undefined ? [] : [[KEY, start]]); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 const noon = (date: string) => () => new Date(`${date}T12:00:00`);
@@ -129,14 +130,16 @@ test('уроки: только по порядку, черновик чисти�
   s.passLesson(2); assert.equal(s.passLesson(3), 10); assert.equal(s.kyu(), 10);
   assert.equal(s.passLesson(3), null, 'повтор кю не выдаёт'); assert.equal(s.data.done, 3);
   draft(4); s.passLesson(1); assert.equal(saved(s).draft?.n, 4, 'повтор старого урока не стирает начатый новый');
-  for (let n = 4; n <= 30; n++) s.passLesson(n); assert.equal(s.kyu(), 5); assert.equal(s.passLesson(31), null); assert.equal(s.data.done, 30);
+  const levels: Record<number, number> = {}; for (let n = 4; n <= 60; n++) { const k = s.passLesson(n); if (k !== null) levels[n] = k; }
+  assert.deepEqual(levels, { 6: 9, 11: 8, 19: 7, 23: 6, 30: 5, 34: 4, 39: 3, 45: 2, 51: 1, 56: 0, 60: -1 }, 'последние два — даны');
+  assert.equal(s.kyu(), -1); assert.equal(s.passLesson(61), null); assert.equal(s.data.done, 60);
 });
 
 const rich = (): Store => {
   const s = practised(['2027-01-04', '2027-01-05', '2027-01-07'], '2027-01-07');
   for (let n = 1; n <= 7; n++) s.passLesson(n);
   s.finish(session({ mode: 'flash', amount: 'time', bestFlash: { ms: 1600, count: 5, digits: 1, ups: 1, fails: 0 } })); s.finish(session({ mode: 'lesson', lesson: 7 }));
-  s.setFlash('+', { ms: 1400, count: 6, digits: 1, ups: 3, fails: 0 }); s.saveDraft({ n: 8, stage: 'fade', step: 2, ok: 3, bad: 1, fade: 2 }); s.setSettings({ motion: false, setup: { amount: 50, signs: '+' } });
+  s.setFlash('+', { ms: 1400, count: 6, digits: 1, ups: 3, fails: 0 }); s.saveDraft({ n: 8, stage: 'fade', step: 2, ok: 3, bad: 1, fade: 2 }); s.setSettings({ motion: false, setup: { amount: 50, signs: '+', ops: '+*' } });
   return s;
 };
 test('запись: одна за ход событий, читается обратно без потерь', async () => {
@@ -157,7 +160,9 @@ test('починка: испорченная часть не уничтожае�
   p = fix((x) => { x.days = {}; }); assert.deepEqual(p.days, []); same(p, 'days');
   p = fix((x) => { x.flash['+'].ms = null; }); assert.deepEqual(p.flash, { '+': null, '±': null }); same(p, 'flash');
   p = fix((x) => { x.records.flash['5'] = -1; }); assert.deepEqual(p.records, { ...good.records, flash: {} }); same(p, 'records');
-  p = fix((x) => { x.settings.setup = 7; }); assert.deepEqual(p.settings, { ...good.settings, setup: { amount: 10, signs: '±' } }); same(p, 'settings');
+  p = fix((x) => { x.settings.setup = 7; }); assert.deepEqual(p.settings, { ...good.settings, setup: { amount: 10, signs: '±', ops: '+-' } }); same(p, 'settings');
+  p = fix((x) => { x.settings.setup.ops = '*+'; }); assert.equal(p.settings.setup.ops, '+-', 'знаки только по порядку');
+  p = fix((x) => { x.skills = { 31: x.rules['five+3'], 30: x.rules['five+3'], 61: 1 }; x.table = { 78: x.rules['five+3'], 87: x.rules['five+3'], 19: 2 }; }); assert.deepEqual([Object.keys(p.skills), Object.keys(p.table)], [['31'], ['78']]); same(p, 'skills', 'table');
   p = fix((x) => { x.lastAvg = null; x.warmupDay = 5; x.extra = 1; }); assert.deepEqual(p.lastAvg, {}); assert.equal(p.warmupDay, null); assert.ok(!('extra' in p)); same(p, 'lastAvg', 'warmupDay');
   for (const k of Object.keys(good)) fix((x) => { delete x[k]; });
 });
@@ -229,3 +234,26 @@ test('новый день, пока вкладка спала: экраны пе
   let now = '2027-01-04'; const s = createStore(disk(), () => noon(now)()); let hits = 0; s.onchange(() => hits++);
   fire('visibilitychange'); assert.equal(hits, 0); now = '2027-01-05'; fire('visibilitychange'); assert.equal(hits, 1);
 }));
+
+/* ---------- Вторая часть ---------- */
+
+test('прогресс и копия, записанные до второй части, читаются целиком', () => {
+  const now = JSON.parse(JSON.stringify(rich().data)), old = structuredClone(now);
+  delete old.skills; delete old.table; delete old.tableDay; delete old.settings.setup.ops;
+  const want = (signs: '+' | '±') => ({ ...now, skills: {}, table: {}, tableDay: null, settings: { ...now.settings, setup: { ...now.settings.setup, signs, ops: signs === '+' ? '+' : '+-' } } });
+  const d = disk(JSON.stringify(old)), s = createStore(d, noon('2027-01-07')); assert.deepEqual(s.data, want('+')); assert.equal(d.m.has(BROKEN), false);
+  const r = readCopy(JSON.stringify({ site: 'Соробан', date: '2027-01-07', data: { ...old, settings: { ...old.settings, setup: { amount: 50, signs: '±' } } } })); assert.ok('data' in r); assert.deepEqual(r.data, want('±'));
+});
+
+test('вторая часть: темы, клетки таблицы, очки, рекорды, дни', () => {
+  const s = createStore(null, noon('2027-01-04')), a = (p: Answer['problem'], ok = true, ms = 2000): Answer => ({ problem: p, given: ok ? p.answer : 1, ok, ms });
+  const r = s.finish({ mode: 'table', amount: 10, signs: '±', answers: [a(tableTask(8, 7)), a(tableTask(7, 8), false, 9000), a(tableTask(2, 3))] });
+  assert.deepEqual(s.data.table, { '78': { ok: 1, bad: 1, last: [1, 0], ms: 2000 }, '23': { ok: 1, bad: 0, last: [1], ms: 2000 } }, 'порядок множителей не важен, время ошибки не считается');
+  assert.equal(r.points, 2); assert.equal(s.data.tableDay, '2027-01-04'); assert.equal(s.data.trainDay, null); assert.match(r.advice, /7\u00A0×\u00A08/); assert.equal(r.record, null);
+  const ten = (ms: number): Answer[] => Array.from({ length: 10 }, () => a(makeTask(32), true, ms));
+  s.finish({ mode: 'examples', amount: 10, signs: '+', ops: '*', answers: ten(9000) }); const again = s.finish({ mode: 'examples', amount: 10, signs: '+', ops: '*', answers: ten(8000) });
+  assert.deepEqual(s.data.records.examples, { '10x': 8000 }); assert.equal(again.prevAvgMs, 9000); assert.match(again.record!, /^На 1 секунду/); assert.equal(s.data.skills['32']!.ok, 20); assert.equal(again.points, 50);
+  assert.equal(s.data.trainDay, '2027-01-04'); assert.equal(s.data.days[0]!.ms, 0, 'график скорости — только про сложение и вычитание'); assert.equal(s.data.days[0]!.all, 23);
+  s.finish({ mode: 'tasks', amount: 10, signs: '±', answers: [a(makeTask(57), true, 120_000)] }); assert.equal(s.data.skills['57']!.ms, 120_000, 'длинная задача не обрезается до минуты');
+  const b = createStore(null, noon('2027-01-04')); assert.equal(b.importText(s.exportText()), null); assert.deepEqual(b.data, s.data);
+});

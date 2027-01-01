@@ -16,6 +16,7 @@ export async function make() {
   await Promise.all([
     build({ ...common, entryPoints: ['src/app.ts'], outfile: join(out, 'app.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/hand.ts'], outfile: join(out, 'hand.js'), format: 'iife' }),
+    build({ ...common, entryPoints: ['src/fps.ts'], outfile: join(out, 'fps.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/style.css'], outfile: join(out, 'style.css') }),
     cp('public', out, { recursive: true }), cp('src/index.html', join(out, 'index.html')), writeFile(join(out, '.nojekyll'), ''),
   ]);

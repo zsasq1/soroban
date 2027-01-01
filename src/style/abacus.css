@@ -1,3 +1,6 @@
+/* картинка косточки — в переменной: она нужна и соробану, и процентам */
+:root{--bead:url(../assets/bead-light.svg)}
+@media (prefers-color-scheme:dark){:root{--bead:url(../assets/bead-dark.svg)}}
 /* Соробан. --h — высота косточки, --w — ширина столбика (ставит abacus.ts), --n — сколько столбиков, --c — номер столбика */
 .ab{--h:45px;--w:92px;position:relative;flex:none;width:fit-content;padding:14px;border-radius:9px;touch-action:none;transition:opacity 300ms ease;
   background:linear-gradient(100deg,rgba(255,255,255,.07),transparent 30%,rgba(0,0,0,.14) 60%,rgba(255,255,255,.05)),linear-gradient(var(--frame1),var(--frame2));
@@ -6,8 +9,7 @@
 .rod{position:absolute;top:0;bottom:0;left:calc(var(--w)*(var(--c) + .5) - 2px);width:4px;background:linear-gradient(90deg,#0002,transparent 30%,#0003),var(--rod)}
 .beam{position:absolute;left:0;right:0;top:calc(var(--h)*2);height:10px;background:linear-gradient(var(--beam1),var(--beam2));z-index:3}
 .beam i{position:absolute;top:50%;left:calc(var(--w)*(var(--c) + .5));width:4px;height:4px;margin:-2px;border-radius:50%;background:#F3E6D3}
-.bead{position:absolute;left:0;top:0;width:calc(var(--w) - 6px);height:calc(var(--h) - 1px);background:url(../assets/bead-light.svg) 0 0/100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
-@media (prefers-color-scheme:dark){.bead{background-image:url(../assets/bead-dark.svg)}}
+.bead{position:absolute;left:0;top:0;width:calc(var(--w) - 6px);height:calc(var(--h) - 1px);background:var(--bead) 0 0/100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
 /* косточку держит палец: положение без перехода, яркость с переходом */
 .bead.held{transition-duration:0s,200ms}
 .ab.still .bead{transition:none}

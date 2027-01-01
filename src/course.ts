@@ -1,4 +1,4 @@
-/* Программа этапа 1: 30 уроков. Тексты уроков лежат в lessons.ts. */
+/* Программа: уроки 1–30 — сложение и вычитание, 31–60 — умножение, деление, проценты, задачи. Тексты лежат в lessons.ts и lessons2.ts */
 import type { Kind, LessonInfo, RuleId, Sign } from './types.ts';
 
 export const MINUS = '−';
@@ -52,10 +52,39 @@ const blocks: [kyu: number, rows: Row[]][] = [
   ]],
 ];
 
-export const LESSONS: readonly LessonInfo[] = blocks.flatMap(([kyu, rows]) => rows.map((r) => ({ kyu, r }))).map(({ kyu, r }, i) => ({
-  n: i + 1, title: r[0], kyu, kind: i < 3 ? 'read' as const : 'count' as const, teaches: r[1], formula: r[2], digits: r[3], terms: r[4], signs: r[5], simple: r[6] ?? false,
-}));
-export const BLOCKS: readonly { kyu: number; lessons: readonly LessonInfo[] }[] = blocks.map(([kyu]) => ({ kyu, lessons: LESSONS.filter((l) => l.kyu === kyu) }));
+/** Вторая часть. Неразрывный пробел внутри чисел ставит num() на экране, здесь он набран сразу */
+const part2: [kyu: number, about: string, rows: [title: string, formula: string][]][] = [
+  [4, 'Умножение на одну цифру', [
+    ['Двузначное на цифру', '23 × 3 = 69'], ['Умножение с переносом', '47 × 8 = 376'], ['Трёхзначное на цифру', '236 × 7 = 1\u00A0652'], ['Умножение в уме', '64 × 7 = 448'],
+  ]],
+  [3, 'Деление на одну цифру', [
+    ['Деление по разрядам', '96 ÷ 3 = 32'], ['Деление с переходом', '376 ÷ 8 = 47'], ['Ноль в ответе', '618 ÷ 6 = 103'], ['Деление с остатком', '50 ÷ 7 = 7, остаток 1'], ['Деление в уме', '448 ÷ 7 = 64'],
+  ]],
+  [2, 'Быстрые приёмы', [
+    ['На 10, 100 и 1\u00A0000', '3,5 × 100 = 350'], ['Умножение на 5, 50 и 25', '68 × 5 = 340'], ['Деление на 5, 50 и 25', '340 ÷ 5 = 68'], ['Почти круглые: 99, 98, 19', '47 × 99 = 4\u00A0653'], ['Умножение на 11 и 15', '36 × 15 = 540'], ['Квадраты чисел на 5', '35 × 35 = 1\u00A0225'],
+  ]],
+  [1, 'Двузначное на двузначное', [
+    ['Умножение на круглые десятки', '47 × 30 = 1\u00A0410'], ['Двузначное на двузначное', '47 × 38 = 1\u00A0786'], ['Перемножаем в уме', '64 × 29 = 1\u00A0856'], ['Деление на двузначное', '1\u00A0786 ÷ 38 = 47'], ['Подбор цифры в делении', '1\u00A0176 ÷ 49 = 24'], ['Трёхзначное на двузначное', '236 × 47 = 11\u00A0092'],
+  ]],
+  [0, 'Проценты и дроби', [
+    ['10%, 5% и 1%', '5% от 640 = 32'], ['Любой процент', '15% от 4\u00A0800 = 720'], ['Скидка и надбавка', `4\u00A0800 ${MINUS} 15% = 4\u00A0080`], ['Дробь от числа', '¾ от 640 = 480'], ['Сколько это процентов', '90 от 360 = 25%'],
+  ]],
+  [-1, 'Задачи в рублях', [
+    ['Магазин и сдача', `500 ₽ ${MINUS} 455 ₽ = 45 ₽`], ['Скидка и цена за килограмм', '145 ₽ × 4 = 580 ₽'], ['Время и дорога', '18 км, 36 км/ч: 30 минут'], ['Медицина: тренировка счёта', '750 мг ÷ 250 мг = 3'],
+  ]],
+];
+/** столько уроков в первой части: дальше другой ход урока */
+export const PART1 = blocks.reduce((n, [, rows]) => n + rows.length, 0);
+
+export const LESSONS: readonly LessonInfo[] = [
+  ...blocks.flatMap(([kyu, rows]) => rows.map((r) => ({ kyu, r }))).map(({ kyu, r }, i) => ({
+    n: i + 1, title: r[0], kyu, kind: i < 3 ? 'read' as const : 'count' as const, teaches: r[1], formula: r[2], digits: r[3], terms: r[4], signs: r[5], simple: r[6] ?? false,
+  })),
+  ...part2.flatMap(([kyu, , rows]) => rows.map(([title, formula]) => ({ title, kyu, kind: 'task' as const, teaches: [], formula, digits: two, terms: [2, 2] as const, signs: '±' as const, simple: false }))).map((l, i) => ({ n: PART1 + i + 1, ...l })),
+];
+export const BLOCKS: readonly { kyu: number; /** тема блока, только у второй части */ about?: string; lessons: readonly LessonInfo[] }[] = [...blocks.map(([kyu]) => ({ kyu })), ...part2.map(([kyu, about]) => ({ kyu, about }))].map((b) => ({ ...b, lessons: LESSONS.filter((l) => l.kyu === b.kyu) }));
+/** «4 кю», а после первого кю «1 дан», «2 дан» */
+export const levelName = (k: number): string => k > 0 ? `${k} кю` : `${1 - k} дан`;
 export const lesson = (n: number): LessonInfo => { const l = LESSONS[n - 1]; if (!l) throw new Error(`Нет урока ${n}`); return l; };
 
 /** Приёмы, которые уже можно давать, когда сдано done уроков */

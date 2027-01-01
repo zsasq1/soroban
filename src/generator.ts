@@ -1,5 +1,5 @@
 /* Примеры только на пройденных приёмах. Цепочка строится поиском с возвратом, а не перебором наугад. */
-import type { Digit, Problem, RuleId, Sign, SignChoice, Spec } from './types.ts';
+import type { Digit, Problem, RuleId, Sign, Spec } from './types.ts';
 import { lesson, LESSONS, rulesAfter } from './course.ts';
 import { carryRule, problem, ruleFor } from './engine.ts';
 
@@ -8,7 +8,7 @@ export type Rnd = () => number;
 const TOP = 99999;
 const POW = [1, 10, 100, 1000, 10000, 100000];
 const pick = (n: number, rnd: Rnd): number => Math.min(n - 1, Math.floor(rnd() * n));
-const shuffle = <T>(list: readonly T[], rnd: Rnd): T[] => {
+export const shuffle = <T>(list: readonly T[], rnd: Rnd): T[] => {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) { const j = pick(i + 1, rnd); [a[i], a[j]] = [a[j]!, a[i]!]; }
   return a;
@@ -180,8 +180,8 @@ export const digitsAfter = (done: number): number => (done >= 30 ? 4 : done >= 2
 /** то же для вспышек: там двузначные все подряд, поэтому нужен урок 24 */
 export const flashDigits = (done: number): number => (done >= 24 ? digitsAfter(done) : 1);
 
-/** условия для раздела «Примеры», когда сдано done уроков; работает и при done = 0 */
-export const trainSpec = (done: number, signs: SignChoice): Spec => {
+/** условия для раздела «Примеры», когда сдано done уроков; работает и при done = 0. Одни минусы — с урока 5 */
+export const trainSpec = (done: number, signs: Spec['signs']): Spec => {
   // до урока 5 нужны хотя бы прямые ходы, иначе считать нечем
   const allowed = rulesAfter(Math.max(5, done)), hi = digitsAfter(done), must = hard(allowed);
   // после уроков 7 и 8 новые приёмы только с плюсом; чтобы вычитание не пропало, оно идёт прямыми ходами

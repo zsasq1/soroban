@@ -1,12 +1,13 @@
 /* «Сегодня»: список дня и приглашение поставить сайт на экран «Домой» */
 import type { Nav, Progress, Route, Screen } from '../types.ts';
-import { $, el, icon, MINUS, num, plural } from '../ui.ts';
-import { LESSONS, lesson } from '../course.ts';
-import { firstFlash } from '../adaptive.ts';
-import type { Saved } from '../store.ts';
-import { tempo } from './train.ts';
+import { $, el, icon, num, plural } from '../ui.ts';
+import { LESSONS, PART1, lesson } from '../course.ts';
+import { firstFlash, tableCount } from '../adaptive.ts';
+import { shift, type Saved } from '../store.ts';
+import { PAIRS } from '../tasks.ts';
+import { opsAfter, pairsWords, tempo } from './train.ts';
 
-const FLASH: Route = { id: 'setup', mode: 'flash' }, MIXED: Route = { id: 'examples', amount: 20, signs: '±' };
+const FLASH: Route = { id: 'setup', mode: 'flash' }, MIXED: Route = { id: 'examples', amount: 20, ops: opsAfter(LESSONS.length) };
 const done = (i: number, name: string, note: string): string => `<div class="line dim" style="--i:${i}"><span class="dot ok" role="img" aria-label="Сделано">${icon.check}</span><span class="grow">${name}</span><span>${note}</span></div>`;
 const todo = (i: number, id: string, name: string, note: string): string => `<button class="line" style="--i:${i}" data-do="${id}"><span class="dot"></span><span class="grow">${name}</span><span class="dim">${note}</span></button>`;
 const card = (i: number, id: string, top: string, title: string, eq: string): string => `<button class="now" style="--i:${i}" data-do="${id}"><span class="dim">${top}</span><strong>${title}</strong><span class="eq">${eq}</span></button>`;
@@ -24,8 +25,12 @@ const plan = (p: Readonly<Saved>, today: string): { html: string; go: Record<str
     const l = lesson(p.done + 1), id = add('lesson', { id: 'lesson', n: l.n });
     html += card(i++, id, started ? `Продолжить урок ${l.n}` : `Урок ${l.n}, около 8 минут`, l.title, l.formula);
   }
+  // таблица нужна ко второй части. Закрытую целиком предлагаем раз в неделю, чтобы не забылась
+  const { known, gaps, asked } = tableCount(p.table), fresh = p.tableDay !== null && p.tableDay > shift(today, -7);
+  if (p.tableDay === today) html += done(i++, 'Таблица умножения', pairsWords(known));
+  else if ((p.done >= PART1 || asked) && !(known === PAIRS.length && fresh)) html += todo(i++, add('table', { id: 'table' }), 'Таблица умножения', !asked ? 'проверка' : gaps ? `${gaps} ${plural(gaps, 'пробел', 'пробела', 'пробелов')}` : pairsWords(known));
   if (trained) html += done(i++, 'Тренировка', '');
-  else if (all) html += card(i++, add('train', MIXED), 'Все 30 уроков пройдены', 'Смешанная тренировка', `20 примеров, + и ${MINUS}`);
+  else if (all) html += card(i++, add('train', MIXED), `Все ${LESSONS.length} уроков пройдены`, 'Смешанная тренировка', '20 разных примеров');
   else if (learned) { const f = p.flash[p.settings.setup.signs] ?? firstFlash(p.done); html += card(i++, add('train', FLASH), 'Тренировка', 'Вспышки', `${f.count} ${plural(f.count, 'число', 'числа', 'чисел')} по ${tempo(f.ms)} с`); }
   else html += todo(i++, add('train', FLASH), 'Тренировка', 'Вспышки');
   // начатый урок важнее разминки: «Продолжить» ведёт к нему
@@ -37,7 +42,7 @@ const plan = (p: Readonly<Saved>, today: string): { html: string; go: Record<str
   return { html, go, next };
 };
 
-const share = '<svg width="17" height="21" viewBox="0 0 17 21" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.500 7.500H3A1.500 1.500 0 0 0 1.500 9v9A1.500 1.500 0 0 0 3 19.500h11a1.500 1.500 0 0 0 1.500-1.500V9A1.500 1.500 0 0 0 14 7.500h-2.500M8.500 13V1.500M5 5l3.500-3.500L12 5"/></svg>';
+const share = '<svg width="17" height="21" viewBox="0 0 17 21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5H3A1.5 1.5 0 0 0 1.5 9v9A1.5 1.5 0 0 0 3 19.5h11a1.5 1.5 0 0 0 1.5-1.5V9A1.5 1.5 0 0 0 14 7.5h-2.5M8.5 13V1.5M5 5l3.5-3.5L12 5"/></svg>';
 const step = (n: number, text: string, hint = ''): string => `<li class="row"><span class="n" aria-hidden="true">${n}</span><span class="grow">${text}${hint && `<small>${hint}</small>`}</span></li>`;
 /* Названия пунктов сверены с iOS 18.6, 26.1 и 27.2: в 18 «На экран „Домой“», дальше «Добавить на экран „Домой“» */
 const install = (adding: boolean): string => `<h1>Добавьте значок</h1>

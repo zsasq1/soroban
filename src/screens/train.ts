@@ -1,8 +1,9 @@
 /* Вкладка «Тренировка», экран перед стартом и свободный соробан */
-import type { Amount, FlashLevel, Nav, Route, Screen, SignChoice } from '../types.ts';
+import type { Amount, FlashLevel, Nav, Ops, Route, Screen, SignChoice } from '../types.ts';
 import { createAbacus } from '../abacus.ts';
-import { firstFlash } from '../adaptive.ts';
+import { firstFlash, tableCount, tableLevel } from '../adaptive.ts';
 import { digitsAfter } from '../generator.ts';
+import { PAIRS, pairOf, storyTopics, topicsOf } from '../tasks.ts';
 import { $, MINUS, el, icon, num, plural, sec, topBar } from '../ui.ts';
 
 type Forms = readonly [one: string, few: string, many: string];
@@ -26,29 +27,50 @@ export const flashLevel = (nav: Nav, signs: SignChoice): FlashLevel => {
   return { ...l, count: Math.min(l.count, flashTop(done, signs)) };
 };
 
+/** Проценты открывает урок 52, остальные действия есть всегда: без уроков умножение и деление берут числа из таблицы */
+const PERCENT = 52;
+const KNOWN: readonly [op: string, sign: string, name: string][] = [['+', '+', 'сложение'], ['-', MINUS, 'вычитание'], ['*', '×', 'умножение'], ['/', '÷', 'деление'], ['%', '%', 'проценты и дроби']];
+export const opsFor = (done: number, ops: Ops): Ops => [...ops].filter((o) => o === '-' ? done >= MINUS_LESSON : o !== '%' || done >= PERCENT).join('') || '+';
+export const opsAfter = (done: number): Ops => opsFor(done, '+-*/%');
+/** «+ и −», «+, × и ÷» */
+export const opsWords = (ops: Ops): string => KNOWN.filter(([o]) => ops.includes(o)).map(([, sign]) => sign).join(', ').replace(/, (\S)$/, ' и\u00A0$1');
+
+/** под этим числом вопросов записан подход по всей таблице, подход по пробелам — под 10 */
+export const WHOLE = 50;
+/** карта таблицы 8 × 8 */
+export const TABLE = [2, 3, 4, 5, 6, 7, 8, 9] as const;
+export const pairsWords = (n: number): string => `${n}\u00A0${plural(n, 'пара', 'пары', 'пар')} из\u00A0${PAIRS.length}`;
+
 export const trainTab = (nav: Nav): Screen => {
-  const { done, settings } = nav.store.data, size = ['Однозначные', 'До двузначных', 'До трёхзначных', 'До четырёхзначных'][digitsAfter(done) - 1]!;
-  const rows: [string, string, Route][] = [
+  const { done, settings, table } = nav.store.data, { known, asked } = tableCount(table);
+  const peek = `<span class="peek" aria-hidden="true">${TABLE.flatMap((a) => TABLE.map((b) => `<i class="k${tableLevel(table[pairOf(a, b)])}"></i>`)).join('')}</span>`, far = !storyTopics(done).length;
+  const rows: [string, string, Route, (string | false)?][] = [
     ['Вспышки', levelWords(flashLevel(nav, signsFor(done, settings.setup.signs))), { id: 'setup', mode: 'flash' }],
-    ['Примеры', `${size}, без спешки`, { id: 'setup', mode: 'examples' }],
+    ['Примеры', `${opsWords(opsFor(done, settings.setup.ops))}, без спешки`, { id: 'setup', mode: 'examples' }],
+    ['Таблица', asked ? `Умножение, ${pairsWords(known)}` : 'Умножение от 2 до 9', { id: 'table' }, peek],
+    ['Задачи', far ? `Откроются после урока ${STORY_LESSON}` : done < 58 ? 'Магазин и сдача' : 'Магазин, скидки, дорога', { id: 'tasks' }, far && icon.lock],
     ['Соробан', 'Свободная практика', { id: 'free' }],
   ];
-  const s = el('<section class="screen tab"><h1>Тренировка</h1><div class="cascade"></div></section>');
-  rows.forEach(([name, about, route], i) => {
-    const b = el(`<button class="big" style="--i:${i}"><span class="grow"><strong>${name}</strong><small>${about}</small></span>${icon.chev}</button>`);
+  const s = el('<section class="screen tab five scrolls"><h1>Тренировка</h1><div class="cascade"></div></section>');
+  rows.forEach(([name, about, route, more], i) => {
+    const shut = more === icon.lock, b = el(`<button class="big" style="--i:${i}"${shut ? ' disabled' : ''}><span class="grow"><strong>${name}</strong><small>${about}</small></span>${more || ''}${shut ? '' : icon.chev}</button>`);
     b.addEventListener('click', () => nav.open(route, b)); $(s, '.cascade').append(b);
   });
   return { el: s };
 };
 
+/** какие числа в примерах на сложение и вычитание */
+const SIZE = ['однозначные', 'до двузначных', 'до трёхзначных', 'до четырёхзначных'];
 const AMOUNTS: [Amount, string][] = [[10, '10'], [20, '20'], [50, '50'], ['time', 'Время']];
+/** задачи на сдачу — после двузначных с переходом */
+const STORY_LESSON = 24;
 const SIGNS: [SignChoice, string][] = [['+', 'Только +'], ['±', `+ и ${MINUS}`]];
 
 export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Screen => {
   const flash = r.mode === 'flash', { store } = nav, { done } = store.data, setup = { ...store.data.settings.setup };
   const s = el(`<section class="screen full narrow">${topBar()}<h1>${flash ? 'Вспышки' : 'Примеры'}</h1>
     <h3 style="margin-top:0">${flash ? 'Сколько серий' : 'Сколько примеров'}</h3><div class="opts" role="group" aria-label="${flash ? 'Сколько серий' : 'Сколько примеров'}"></div>
-    <h3>Знаки</h3><div class="opts" role="group" aria-label="Знаки"></div>
+    <h3>${flash ? 'Знаки' : 'Действия, можно несколько'}</h3><div class="opts${flash ? '' : ' many'}" role="group" aria-label="${flash ? 'Знаки' : 'Действия'}"></div>
     <p class="dim note" aria-live="polite"></p><button class="cap foot">Начать</button></section>`);
   const [amounts, signs] = s.querySelectorAll<HTMLElement>('.opts'), note = $(s, '.note');
 
@@ -56,8 +78,12 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
     const say: string[] = [];
     if (setup.amount === 'time') say.push(`Три минуты. ${flash ? 'Последнюю серию' : 'Последний пример'} можно спокойно закончить.`);
     if (flash) say.push(`Числа появятся по одному. Считайте их в уме, в конце введите ответ. Начнём с ${secWords(flashLevel(nav, signsFor(done, setup.signs)).ms, SEC.from)} на число, дальше скорость и длина подстроятся сами.`);
-    else say.push(done < 4 ? 'Начнём с самых простых примеров.' : 'Числа подберём из пройденных уроков и слабых мест.');
-    if (setup.signs !== signsFor(done, setup.signs)) say.push(`Вычитание вы пройдёте в уроке ${MINUS_LESSON}, до него примеры будут только на сложение.`);
+    else {
+      const ops = opsFor(done, setup.ops), plain = /[+-]/.test(ops), fresh = (['*', '/'] as const).filter((o) => ops.includes(o) && !topicsOf(o, done).length), names = { '*': 'умножение', '/': 'деление' };
+      if (plain || fresh.length < ops.length) say.push(done < 4 ? 'Начнём с самых простых примеров.' : plain ? `${ops.length > 1 ? 'В сложении и вычитании числа' : 'Числа'} ${SIZE[digitsAfter(done) - 1]}. Чаще будут попадаться ваши слабые места.` : 'Числа подберём из пройденных уроков и слабых мест.');
+      if (fresh.length) { const t = fresh.map((o) => names[o]).join(' и '); say.push(`${t[0]!.toUpperCase()}${t.slice(1)} пока в пределах таблицы, числа вырастут после ${fresh.length > 1 ? 'уроков 31 и 35' : `урока ${fresh[0] === '*' ? 31 : 35}`}.`); }
+    }
+    if (flash ? setup.signs !== signsFor(done, setup.signs) : setup.ops.includes('-') && done < MINUS_LESSON) say.push(`Вычитание вы пройдёте в уроке ${MINUS_LESSON}, до него примеры будут только на сложение.`);
     note.textContent = say.join(' ');
   };
   const group = <T,>(box: HTMLElement, list: [T, string][], now: T, pick: (v: T) => void) => list.forEach(([v, name]) => {
@@ -66,9 +92,18 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
     box.append(b);
   });
   group(amounts!, AMOUNTS, setup.amount, (v) => { setup.amount = v; });
-  group(signs!, SIGNS, setup.signs, (v) => { setup.signs = v; });
+  if (flash) group(signs!, SIGNS, setup.signs, (v) => { setup.signs = v; });
+  else for (const [o, sign, name] of KNOWN) if (o !== '%' || done >= PERCENT) {
+    const b = el(`<button type="button" aria-label="${name}" aria-pressed="${setup.ops.includes(o)}">${sign}</button>`);
+    b.addEventListener('click', () => {
+      // хотя бы одно действие остаётся выбранным
+      const ops = KNOWN.map(([x]) => x).filter((x) => x === o ? !setup.ops.includes(o) : setup.ops.includes(x)).join(''); if (!ops) return;
+      setup.ops = ops; b.setAttribute('aria-pressed', String(ops.includes(o))); store.setSettings({ setup: { ...setup } }); draw();
+    });
+    signs!.append(b);
+  }
   draw();
-  const go = () => nav.open({ id: r.mode, amount: setup.amount, signs: signsFor(done, setup.signs) });
+  const go = () => nav.open(flash ? { id: 'flash', amount: setup.amount, signs: signsFor(done, setup.signs) } : { id: 'examples', amount: setup.amount, ops: opsFor(done, setup.ops) });
   $(s, '.cap').addEventListener('click', go);
   return { el: s, key(e) { if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement) return false; go(); return true; } };
 };

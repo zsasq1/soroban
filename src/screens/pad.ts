@@ -1,6 +1,7 @@
 /* Цифровая панель и блок «пример + ответ + панель». Этим же пользуется экран урока */
 import type { Problem } from '../types.ts';
-import { $, MINUS, el, expr, icon, num } from '../ui.ts';
+import { REST, answerText } from '../tasks.ts';
+import { $, MINUS, el, expr, icon, nb, num } from '../ui.ts';
 
 /** Секундомер, который не считает время, пока страница в фоне. onflip — пошёл или встал */
 export class Watch {
@@ -68,6 +69,16 @@ const sumView = (terms: readonly number[]): HTMLElement => {
   return el(`<div class="sum tall swap" ${label} style="--rows:${rows};--em:${(wide * halves + (halves - 1) * 0.8).toFixed(2)}">${Array.from({ length: halves }, (_, k) => stack(k * rows)).join('')}</div>`);
 };
 
+/** чек: что купили, сколько дали */
+export const billView = (rows: readonly (readonly [string, string])[]): string => `<div class="bill group plain">${rows.map(([a, b]) => `<div class="row"><span class="grow">${a}</span><b>${b}</b></div>`).join('')}</div>`;
+/** задание второй части: «47 × 8» строкой, задача — чеком и вопросом; под ним бледнеющая подсказка */
+const taskView = (p: Problem, hint: boolean): HTMLElement => {
+  const { text, rows, why } = p.task!, lines = p.task!.hint ?? why.slice(0, -1).map(([l]) => l), tip = hint && lines.length ? `<div class="tips" role="note">${lines.map((l) => `<span>${nb(l)}</span>`).join('')}</div>` : '';
+  return rows ? el(`<div class="story swap">${billView(rows)}<p class="q">${nb(text)}</p>${tip}</div>`) : el(`<div class="line1 swap"><div class="sum" style="--em:${emOf(text).toFixed(2)}">${nb(text)}</div>${tip}</div>`);
+};
+/** как прочитать пример вслух */
+const spoken = (p: Problem): string => p.task ? `${(p.task.rows ?? []).map((r) => r.join(' ')).concat(p.task.text).join(', ')}` : expr(p.terms);
+
 /** пример с вводом ответа: сам рисует пример, ввод, галочку, зачёркивание и верный ответ */
 export interface Quiz {
   /** пример и ответ, ставится в .mid */
@@ -85,35 +96,46 @@ export interface QuizEvents {
   next(): void;
   /** кнопка «Разобрать»; нет — кнопку не показывать (зачёт) */
   explain?(p: Problem, given: number): void;
+  /** после ошибки сразу показать, как запомнить: вместо «Разобрать» */
+  tip?(p: Problem): string | undefined;
 }
-/** blind — примера на экране нет, только ответ (вспышки) */
-export const createQuiz = (e: QuizEvents, { blind = false }: { blind?: boolean } = {}): Quiz => {
-  const box = el(`<div class="quiz${blind ? ' blind' : ''}"><div class="ans"><span class="given"><span class="mine"></span><span class="tick">${icon.tick}</span></span><span class="right"></span></div><span class="sr" role="status"></span></div>`);
-  const under = el('<div class="under"></div>'), ans = $(box, '.ans'), given = $(box, '.given'), mine = $(box, '.mine'), right = $(box, '.right'), live = $(box, '.sr');
+/** blind — примера на экране нет, только ответ (вспышки); hint — под заданием строки подсказки, их яркость --tip */
+export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { blind?: boolean; hint?: boolean } = {}): Quiz => {
+  const box = el(`<div class="quiz${blind ? ' blind' : ''}${hint ? ' hinted' : ''}"><div class="ans"><span class="given"><span class="mine"></span><span class="tick">${icon.tick}</span></span><span class="unit"></span><span class="right"></span></div><span class="sr" role="status"></span></div>`);
+  const under = el('<div class="under"></div>'), ans = $(box, '.ans'), given = $(box, '.given'), mine = $(box, '.mine'), unit = $(box, '.unit'), right = $(box, '.right'), live = $(box, '.sr');
   const watch = new Watch();
   let state: 'off' | 'ask' | 'good' | 'wrong' | 'idle' = 'off', cur: Problem | null = null, sum: HTMLElement | null = null, text = '', early = '', timer: ReturnType<typeof setTimeout> | undefined, choice: Choice | null = null;
 
-  const type = (k: string) => { text = k === 'del' ? text.slice(0, -1) : text === '0' ? k : text.length < 6 ? text + k : text; mine.textContent = text && num(+text); };
+  /** у деления с остатком два числа: «7r1» — частное 7, остаток 1 */
+  const two = () => !!cur?.task?.rest, parts = (): string[] => text.split('r');
+  const show = () => { const [q = '', r] = parts(); mine.textContent = (q && num(+q)) + (r === undefined ? '' : ` ост. ${r}`); mine.classList.toggle('more', r === ''); };
+  const type = (k: string) => { const last = parts().at(-1)!; text = k === 'del' ? text.slice(0, -1) : last === '0' ? text.slice(0, -1) + k : last.length < (two() ? 3 : 6) ? text + k : text; show(); };
   const go = () => { clearTimeout(timer); state = 'idle'; choice = null; e.next(); };
   const fit = (s: string) => ans.style.setProperty('--em', emOf(s).toFixed(2));
 
   const check = (p: Problem) => {
-    const n = +text, ok = n === p.answer, ms = Math.round(watch.ms); watch.pause();
+    const [q = '0', r = '0'] = parts(), n = two() ? +q * REST + +r : +text, ok = n === p.answer, ms = Math.round(watch.ms); watch.pause();
     if (ok) { state = 'good'; ans.classList.add('good'); live.textContent = 'Верно'; timer = setTimeout(go, 400); }
     else {
-      state = 'wrong'; const from = given.getBoundingClientRect(); right.textContent = num(p.answer); fit(num(n) + '00' + num(p.answer)); ans.classList.add('wrong');
+      state = 'wrong'; const from = given.getBoundingClientRect(); right.textContent = answerText(p); unit.textContent = ''; fit(answerText(p, n) + '00' + answerText(p)); ans.classList.add('wrong');
       // ответ отъезжает влево, освобождая место верному, а не прыгает
       const to = given.getBoundingClientRect(), dx = from.left + from.width / 2 - to.left - to.width / 2;
       if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !document.documentElement.classList.contains('calm')) given.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
-      live.textContent = `Неверно. Ваш ответ ${num(n)}, верный ${num(p.answer)}`;
-      const why = e.explain && (() => e.explain!(p, n));
-      choice = why ? createChoice(['Разобрать', why], ['Дальше', go]) : createChoice(['Дальше', go]);
+      live.textContent = `Неверно. Ваш ответ ${answerText(p, n)}, верный ${answerText(p)}`;
+      const why = e.explain && (() => e.explain!(p, n)), tip = e.tip?.(p);
+      choice = tip ? createChoice(['Дальше', go]) : why ? createChoice(['Разобрать', why], ['Дальше', go]) : createChoice(['Дальше', go]);
+      if (tip) choice.el.prepend(el(`<p class="tip">${nb(tip)}</p>`));
       under.replaceChildren(choice.el);
     }
     e.answer(p, n, ok, ms);
   };
   const pad = createPad((k) => {
-    if (state === 'ask' && cur) { if (k !== 'ok') type(k); else if (text) check(cur); return; }
+    if (state === 'ask' && cur) {
+      if (k !== 'ok') type(k);
+      else if (two() && text && !text.includes('r')) { text += 'r'; show(); }
+      else if (text && !text.endsWith('r')) check(cur);
+      return;
+    }
     if (k === 'del') return;
     // цифра во время зелёного — уже ответ на следующий пример
     if (state === 'good') { go(); if (k === 'ok') return; if (now() === 'ask') return type(k); }
@@ -125,10 +147,11 @@ export const createQuiz = (e: QuizEvents, { blind = false }: { blind?: boolean }
   return {
     el: box, under,
     ask(p) {
-      clearTimeout(timer); cur = p; state = 'ask'; text = ''; choice = null; mine.textContent = ''; right.textContent = ''; ans.className = 'ans'; fit('000000');
-      if (!blind) { const s = sumView(p.terms); if (sum) sum.replaceWith(s); else box.prepend(s); sum = s; box.classList.toggle('long', p.terms.length > 2); }
+      clearTimeout(timer); cur = p; state = 'ask'; text = ''; choice = null; mine.textContent = ''; mine.classList.remove('more'); right.textContent = ''; ans.className = 'ans'; fit(two() ? '00 ост. 000' : p.task?.unit ? '000000' + p.task.unit : '000000');
+      const u = p.task?.unit ?? ''; unit.textContent = u && (u === '%' ? u : `\u00A0${u}`); unit.className = u.length > 1 ? 'unit word' : 'unit';
+      if (!blind) { const s = p.task ? taskView(p, hint) : sumView(p.terms); if (sum) sum.replaceWith(s); else box.prepend(s); sum = s; box.classList.toggle('long', p.terms.length > 2); box.classList.toggle('tale', !!p.task?.rows); }
       if (blind || under.firstChild !== pad.el) under.replaceChildren(pad.el);
-      live.textContent = blind ? 'Введите ответ' : expr(p.terms);
+      live.textContent = blind ? 'Введите ответ' : spoken(p);
       for (const k of early) type(k);
       early = ''; watch.start();
     },

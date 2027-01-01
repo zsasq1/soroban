@@ -1,7 +1,9 @@
-/* Содержание 30 уроков. Здесь только данные: числа и тексты. Ходы считает ядро, формулы берутся из formulaOf */
+/* Содержание уроков 1–30. Здесь только данные: числа и тексты. Ходы считает ядро, формулы берутся из formulaOf.
+   Уроки 31–60 собираются в lessons2.ts */
 import type { Move } from './types.ts';
-import { LESSONS, MINUS } from './course.ts';
+import { MINUS, PART1 } from './course.ts';
 import { colsFor, digitsOf, explain, formulaOf, movesToSet, rulesOf } from './engine.ts';
+import { HANDS, steps2 } from './lessons2.ts';
 import { expr, num } from './ui.ts';
 
 /** say — только текст и положение; show — показ рукой; try — ученик двигает сам.
@@ -16,6 +18,12 @@ export interface LessonStep {
   to?: number;
   /** что написать, когда получилось */
   done?: string;
+  /** крупная строка, где ярко только то, что считаем сейчас */
+  rich?: string;
+  /** деление: что подписать под ответом слева и под остатком справа */
+  marks?: readonly [answer: string, left: string];
+  /** сколько первых чисел из add ставят цифру ответа: подпись меняется сразу после них */
+  put?: number;
 }
 export interface LessonText { steps: readonly LessonStep[]; /** чему научились: одна фраза в итоге урока */ done: string }
 
@@ -332,7 +340,7 @@ const TEXTS: readonly LessonText[] = [
     you([5230, -1480], `В уме: минус ${num(1400)}, потом минус 80. Если итог пропал, вернитесь к предыдущему.`, TIP),
   ] },
 ];
-export const lessonText = (n: number): LessonText => { const t = TEXTS[n - 1]; if (!t) throw new Error(`Нет урока ${n}`); return t; };
+export const lessonText = (n: number): LessonText => { const t = TEXTS[n - 1] ?? steps2(n); if (!t) throw new Error(`Нет урока ${n}`); return t; };
 
 /** Экран нового кю: что теперь умеете и что дальше */
 export const KYU: Readonly<Record<number, { text: string; next: string }>> = {
@@ -341,7 +349,13 @@ export const KYU: Readonly<Record<number, { text: string; next: string }>> = {
   8: { text: 'Вы считаете через друзей 5, когда внизу не хватает косточек.', next: 'Дальше друзья 10: переход через десяток.' },
   7: { text: 'Вы переходите через десяток и в сложении, и в вычитании.', next: 'Дальше приёмы через 5 и 10. Их всего восемь.' },
   6: { text: 'Вы знаете все приёмы сложения и вычитания.', next: 'Дальше большие числа и счёт в уме.' },
-  5: { text: 'Вы складываете и вычитаете в уме числа до четырёхзначных.', next: 'Уроки пройдены. Дальше вспышки и примеры, понемногу каждый день.' },
+  5: { text: 'Вы складываете и вычитаете в уме числа до четырёхзначных.', next: 'Дальше умножение. Пробелы в таблице можно закрыть заранее, она во вкладке «Тренировка».' },
+  4: { text: 'Вы умножаете на одну цифру, на соробане и в уме.', next: 'Дальше деление: те же шаги, только в обратную сторону.' },
+  3: { text: 'Вы делите на одну цифру, в том числе с остатком.', next: 'Дальше быстрые приёмы: как умножить на 25 или 99 за пару секунд.' },
+  2: { text: 'Вы знаете приёмы для 5, 25, 50, 11, 15 и почти круглых чисел.', next: 'Дальше двузначное на двузначное.' },
+  1: { text: 'Вы умножаете и делите на двузначные числа.', next: 'Дальше проценты и дроби. За первым кю идут даны.' },
+  0: { text: 'Вы считаете проценты и дроби в уме.', next: 'Впереди задачи в рублях.' },
+  [-1]: { text: 'Вы считаете сдачу, скидки, время и дозы без калькулятора.', next: 'Уроки пройдены. Дальше вспышки, примеры и задачи, понемногу каждый день.' },
 };
 
 /* ---------- Что делает соробан на шаге ---------- */
@@ -369,6 +383,8 @@ export interface LessonSize { image: number; hands: number; /** ступени �
 /** Урок должен укладываться в 7–10 минут. Пример из пяти чисел или четырёхзначный занимает 20–30 секунд вместо 7, поэтому дальше их меньше.
  *  В уроках «в уме» рук меньше, а бледнеющего соробана больше */
 const SIZES: Readonly<Record<number, Partial<LessonSize>>> = { 26: { hands: 5, fade: 6 }, 27: { hands: 5, fade: 12 }, 28: { hands: 5, fade: 6 }, 29: { hands: 3, fade: 8 }, 30: { hands: 3, fade: 6 } };
-export const lessonSize = (n: number): LessonSize => ({ image: 6, hands: 10, fade: 10, test: 10, ...SIZES[n] });
+/** вторая часть: рук нет в уроках, где соробан не нужен; большие числа считаются долго, поэтому их меньше */
+const size2 = (n: number): LessonSize => ({ image: 0, hands: HANDS[n] ?? 0, fade: n > 46 && n < 52 ? 5 : 8, test: 10 });
+export const lessonSize = (n: number): LessonSize => n > PART1 ? size2(n) : ({ image: 6, hands: 10, fade: 10, test: 10, ...SIZES[n] });
 
-if (TEXTS.length !== LESSONS.length) throw new Error('Тексты есть не для всех уроков');
+if (TEXTS.length !== PART1) throw new Error('Тексты есть не для всех уроков');

@@ -28,11 +28,34 @@ export interface Step {
 }
 
 export interface Problem {
-  /** первое число положительное, дальше со знаком: [47, 38] или [56, -27, 8] */
+  /** первое число положительное, дальше со знаком: [47, 38] или [56, -27, 8]. У заданий второй части пусто */
   terms: number[];
+  /** у деления с остатком — частное · REST + остаток */
   answer: number;
   /** все приёмы, которые нужны в решении, вместе с переносами, без повторов */
   rules: RuleId[];
+  /** задание второй части: × ÷ %, дроби, задачи */
+  task?: Task;
+}
+
+/** Разбор по строкам: «40 × 8 = 320» и пояснение к строке. Последняя строка — ответ */
+export type Ladder = readonly (readonly [line: string, text: string])[];
+export interface Task {
+  /** урок, которому принадлежит задание; 0 — таблица умножения */
+  n: number;
+  /** «47 × 8», «15% от 4 800»; у задачи — вопрос */
+  text: string;
+  why: Ladder;
+  /** строки подсказки, если не подходит разбор без последней строки */
+  hint?: readonly string[];
+  /** условие задачи: строки чека */
+  rows?: readonly (readonly [name: string, value: string])[];
+  /** ₽, %, мин */
+  unit?: string;
+  /** ответ с остатком */
+  rest?: true;
+  /** числа для соробана и таблицы */
+  calc?: readonly [a: number, op: '×' | '÷', b: number];
 }
 
 /** Из чего составлять пример */
@@ -58,10 +81,10 @@ export interface Spec {
 export interface LessonInfo {
   n: number;
   title: string;
-  /** какой кю даёт блок, в который входит урок */
+  /** какой кю даёт блок, в который входит урок; 0 — первый дан, −1 — второй */
   kyu: number;
-  /** read — читать и набирать числа; count — считать */
-  kind: 'read' | 'count';
+  /** read — читать и набирать числа; count — складывать и вычитать; task — вторая часть */
+  kind: 'read' | 'count' | 'task';
   /** новые приёмы урока */
   teaches: readonly RuleId[];
   /** короткая формула для карточки «Сегодня» */
@@ -75,9 +98,11 @@ export interface LessonInfo {
 
 /* ---------- Подходы и ответы ---------- */
 
-export type Mode = 'warmup' | 'examples' | 'flash' | 'lesson';
+export type Mode = 'warmup' | 'examples' | 'flash' | 'lesson' | 'table' | 'tasks';
 export type Amount = 10 | 20 | 50 | 'time';
 export type SignChoice = '+' | '±';
+/** Действия в «Примерах»: знаки + - * / % подряд, именно в этом порядке */
+export type Ops = string;
 
 export interface Answer { problem: Problem; given: number | null; ok: boolean; ms: number }
 
@@ -88,6 +113,8 @@ export interface SessionResult {
   mode: Mode;
   amount: Amount;
   signs: SignChoice;
+  /** только примеры: выбранные действия */
+  ops?: Ops;
   answers: Answer[];
   /** только вспышки: лучший уровень, на котором ответ был верным */
   bestFlash?: FlashLevel | null;
@@ -130,10 +157,13 @@ export interface Records {
 
 export interface Progress {
   v: 1;
-  /** сколько уроков сдано, 0–30 */
+  /** сколько уроков сдано, 0–60 */
   done: number;
   draft: LessonDraft | null;
   rules: Partial<Record<RuleId, RuleStat>>;
+  /** вторая часть: темы по номеру урока и пары таблицы умножения, меньшее число первым: '78' */
+  skills: Partial<Record<string, RuleStat>>;
+  table: Partial<Record<string, RuleStat>>;
   days: DayStat[];
   points: number;
   flash: Record<SignChoice, FlashLevel | null>;
@@ -141,7 +171,8 @@ export interface Progress {
   lastAvg: Partial<Record<string, number>>;
   warmupDay: string | null;
   trainDay: string | null;
-  settings: { motion: boolean; installSeen: boolean; setup: { amount: Amount; signs: SignChoice } };
+  tableDay: string | null;
+  settings: { motion: boolean; installSeen: boolean; setup: { amount: Amount; signs: SignChoice; ops: Ops } };
 }
 
 export interface Store {
@@ -173,7 +204,11 @@ export type Route =
   | { id: 'lesson'; n: number }
   | { id: 'setup'; mode: 'examples' | 'flash' }
   | { id: 'warmup' }
-  | { id: 'examples'; amount: Amount; signs: SignChoice }
+  | { id: 'examples'; amount: Amount; ops: Ops }
+  | { id: 'table' }
+  /** all — вся таблица, иначе только пробелы */
+  | { id: 'drill'; all: boolean }
+  | { id: 'tasks' }
   | { id: 'flash'; amount: Amount; signs: SignChoice }
   | { id: 'results'; result: SessionResult; report: SessionReport }
   | { id: 'explain'; answer: Answer }

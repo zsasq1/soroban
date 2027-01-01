@@ -6,6 +6,7 @@ import { todayTab } from './screens/today.ts';
 import { meTab } from './screens/me.ts';
 import { freeScreen, setupScreen, trainTab } from './screens/train.ts';
 import { sessionScreen } from './screens/session.ts';
+import { tableScreen } from './screens/table.ts';
 import { flashScreen } from './screens/flash.ts';
 import { explainScreen, resultsScreen } from './screens/results.ts';
 import { lessonsTab } from './screens/lessons.ts';
@@ -22,11 +23,12 @@ const make = (nav: Nav, r: Route): Screen => {
   switch (r.id) {
     case 'lesson': return lessonScreen(nav, r);
     case 'setup': return setupScreen(nav, r);
-    case 'warmup': case 'examples': return sessionScreen(nav, r);
+    case 'warmup': case 'examples': case 'drill': case 'tasks': return sessionScreen(nav, r);
     case 'flash': return flashScreen(nav, r);
     case 'results': return resultsScreen(nav, r);
     case 'explain': return explainScreen(nav, r);
     case 'kyu': return kyuScreen(nav, r);
+    case 'table': return tableScreen(nav);
     case 'free': return freeScreen(nav);
   }
 };
@@ -132,5 +134,6 @@ class App implements Nav {
 const app = new App($(document, '#app'), createStore());
 /* для проверок из консоли и автотестов */
 (globalThis as unknown as { soroban: App }).soroban = app;
-if (new URLSearchParams(location.search).has('fps')) void import('./fps.ts').then((m) => m.showFps());
+// счётчик кадров лежит отдельным файлом: он нужен только для проверки
+if (new URLSearchParams(location.search).has('fps')) { const s = document.createElement('script'); s.src = `fps.js?v=${document.documentElement.dataset.v ?? ''}`; document.head.append(s); }
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !new URLSearchParams(location.search).has('dev')) addEventListener('load', () => keepFresh(app));

@@ -2,7 +2,7 @@
    Строка: кадров за последнюю секунду · самый долгий кадр, мс · пропущено кадров. Нажатие обнуляет два последних */
 import { el } from './ui.ts';
 
-export const showFps = (): void => {
+const showFps = (): void => {
   const box = el(`<button type="button" tabindex="-1" aria-label="Счётчик кадров, нажмите, чтобы обнулить" style="position:fixed;z-index:99;left:0;bottom:0;padding:3px 8px;border-radius:0 8px 0 0;font:600 11px/14px ui-monospace,Menlo,monospace;color:#fff;background:#000a"></button>`);
   const text = document.createTextNode('…'); box.append(text); document.body.append(box);
   let times: number[] = [], last = 0, longest = 0, lost = 0, shown = 0;
@@ -24,3 +24,4 @@ export const showFps = (): void => {
   };
   requestAnimationFrame(tick);
 };
+showFps();

@@ -64,7 +64,7 @@
   .les[data-lay=show] .say{margin-bottom:10px}
   .les[data-lay=show] .say p{font-size:16px}
   .les[data-lay=show] .say .eq{font-size:min(25px,100cqw/var(--em,1));margin-bottom:4px}
-  .les .cap{height:50px}
+  :is(.les,.exp) .cap{height:50px}
   .task .sum{font-size:min(40px,100cqw/var(--em))}
   .task .note{height:32px;font-size:17px}
 }

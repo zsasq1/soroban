@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import type { Answer, FlashLevel, Progress, RuleId, RuleStat, SignChoice } from '../src/types.ts';
 import { rulesAfter } from '../src/course.ts';
 import { problem } from '../src/engine.ts';
-import { advice, firstFlash, flashProblem, nextFlash, nextFlashAt, warmupSet, weakSpots } from '../src/adaptive.ts';
+import { advice, firstFlash, flashProblem, nextFlash, nextFlashAt, tableAdvice, tableCount, tableLevel, tableSet, warmupSet, weakSpots, weakTopics } from '../src/adaptive.ts';
+import { PAIRS, keyOf, makeTask, opTask, pairOf, storyTask, storyTopics, tableTask, topicsOf } from '../src/tasks.ts';
 
 const seeded = (s: number) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const level = (p: Partial<FlashLevel> = {}): FlashLevel => ({ ms: 2000, count: 4, digits: 1, ups: 0, fails: 0, ...p });
 const stat = (ok: number, bad: number, ms = 3000): RuleStat => ({ ok, bad, last: [...Array<0>(bad).fill(0), ...Array<1>(ok).fill(1)].slice(-20), ms });
 const progress = (done: number, rules: Progress['rules'] = {}): Progress => ({
-  v: 1, done, draft: null, rules, days: [], points: 0, flash: { '+': null, '±': null }, records: { flash: {}, examples: {}, streak: 0 },
-  lastAvg: {}, warmupDay: null, trainDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '+' } },
+  v: 1, done, draft: null, rules, skills: {}, table: {}, days: [], points: 0, flash: { '+': null, '±': null }, records: { flash: {}, examples: {}, streak: 0 },
+  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '+', ops: '+' } },
 });
 
 test('старт вспышек', () => {
@@ -139,4 +140,61 @@ test('совет', () => {
   assert.equal(advice(many(6, () => a([1, 1], false)), {}), 'Ошибок пока много. Считайте медленнее, скорость придёт позже.');
   for (const s of [advice([], {}), advice([a([1, 1], false)], {}), advice([a([1, 1], true)], {})]) assert.match(s, /^[А-Я].*\.$/);
   for (const list of [trouble, many(6, () => a([1, 1], false))]) assert.doesNotMatch(advice(list, {}), /[!-]/);
+});
+
+/* ---------- Вторая часть ---------- */
+
+test('разминка после урока 31: сложение вперемешку с темами второй части и пробелами таблицы', () => {
+  for (let done = 31; done <= 60; done++) for (let seed = 0; seed < 20; seed++) {
+    const p: Progress = { ...progress(done), table: { '78': stat(1, 1, 5000), '23': stat(3, 0, 1500) }, skills: { '31': stat(3, 7) } };
+    p.table['78']!.last = [1, 0]; const set = warmupSet(p, seeded(done * 100 + seed)), tasks = set.filter((x) => x.task);
+    assert.equal(set.length, 10); assert.equal(new Set(set.map(keyOf)).size, 10, `done ${done}: повторы`);
+    assert.ok(tasks.length >= 4 && tasks.length <= 7 && set.some((x) => !x.task), `done ${done}: заданий ${tasks.length}`);
+    assert.ok(tasks.every((x) => x.task!.n <= done && (x.task!.n < 47 || x.task!.n > 51)), `done ${done}: рано или слишком долго`);
+    assert.ok(tasks.some((x) => x.task!.n === 31), 'слабая тема');
+    assert.ok(tasks.some((x) => !x.task!.n && x.answer === 56), 'пробел таблицы');
+    assert.ok(tasks.every((x) => x.task!.n || x.answer === 56), 'знакомые пары не спрашиваем');
+  }
+});
+
+test('клетка таблицы: пробел, почти, знаете', () => {
+  const of = (last: (0 | 1)[], ms: number): number => tableLevel({ ok: 0, bad: 0, last, ms });
+  assert.equal(tableLevel(undefined), 0); assert.equal(of([], 0), 0);
+  assert.equal(of([1, 1, 0], 1000), 1); assert.equal(of([0, 1], 1000), 2); assert.equal(of([1, 1], 4500), 2); assert.equal(of([0, 1, 1, 1], 3900), 3);
+});
+
+test('подход по таблице: сначала пробелы и непроверенное, каждая трудная пара дважды и не подряд', () => {
+  const known = Object.fromEntries(PAIRS.map((k) => [k, stat(3, 0, 1500)])), gap = (...keys: string[]) => ({ ...known, ...Object.fromEntries(keys.map((k) => [k, { ok: 1, bad: 1, last: [1, 0] as (0 | 1)[], ms: 5000 }])) });
+  const cell = (p: { task?: { calc?: readonly [number, string, number] } }): string => pairOf(p.task!.calc![0], p.task!.calc![2]);
+  for (let seed = 0; seed < 200; seed++) {
+    const r = seeded(seed), some = tableSet(gap('78', '67'), false, r).map(cell);
+    assert.equal(some.length, 12); for (const k of ['78', '67']) assert.equal(some.filter((x) => x === k).length, 2, k);
+    for (const list of [some, tableSet({}, false, r).map(cell), tableSet(known, false, r).map(cell), tableSet(gap('78', '67', '68', '89', '79', '48', '47'), false, r).map(cell)]) {
+      assert.equal(list.length, 12); assert.ok(list.every((k, i) => k !== list[i + 1]), `подряд: ${list.join()}`);
+    }
+    assert.deepEqual(tableSet(known, true, r).map(cell).sort(), [...PAIRS].sort());
+  }
+  assert.deepEqual(tableCount(gap('78')), { known: 35, gaps: 1, asked: 36 }); assert.deepEqual(tableCount({}), { known: 0, gaps: 0, asked: 0 });
+  assert.equal(tableAdvice(gap('78')), 'Остались пробелы: 7\u00A0×\u00A08.'); assert.match(tableAdvice(known), /^Вся таблица закрыта/); assert.match(tableAdvice({ '23': stat(3, 0, 1500) }), /1 из 36/);
+});
+
+test('слабые темы и совет по темам', () => {
+  assert.deepEqual(weakTopics({ '31': stat(9, 1), '32': stat(5, 5), '43': stat(7, 3), '52': stat(0, 1) }).map((t) => t.n), [32, 43]);
+  const a = (n: number, ok: boolean): Answer => ({ problem: makeTask(n, seeded(n)), given: 0, ok, ms: 4000 });
+  assert.match(advice([a(31, true), a(32, false), a(32, false), a(43, false), a(43, true)], {}), /«Умножение с переносом»/);
+});
+
+test('«Примеры»: действие то, которое выбрано, и только из пройденного', () => {
+  const SIGN: Record<string, RegExp> = { '*': /×/, '/': /÷/, '%': /%|от/ };
+  for (const op of ['*', '/', '%']) for (const done of [0, 10, 30, 31, 35, 40, 45, 51, 52, 56, 60]) {
+    if (op === '%' && done < 52) continue;
+    const r = seeded(done), was: ReturnType<typeof opTask>[] = [];
+    for (let i = 0; i < 60; i++) { const p = opTask(op, done, [32, 43], r, was); was.push(p); assert.match(p.task!.text, SIGN[op]!, `${op} ${done}: ${p.task!.text}`); assert.ok(p.task!.n === 0 ? !topicsOf(op, done).length : p.task!.n <= done, `${op} ${done}: урок ${p.task!.n}`); if (i) assert.notEqual(keyOf(p), keyOf(was[i - 1]!)); }
+  }
+});
+
+test('задачи: до урока 24 их нет, темы открываются по урокам, до умножения только сдача', () => {
+  assert.deepEqual([23, 24, 57, 58, 60].map((d) => storyTopics(d).length), [0, 1, 1, 2, 4]);
+  for (const done of [24, 31, 45, 58, 60]) { const r = seeded(done), was: ReturnType<typeof storyTask>[] = []; for (let i = 0; i < 80; i++) { const p = storyTask(done, [], r, was); was.push(p); assert.ok(p.task!.rows && (p.task!.n <= done || p.task!.n === 57)); if (done < 32) assert.ok(!p.task!.rows!.some(([name]) => name === 'Берёте'), 'умножение ещё не пройдено'); } }
+  assert.equal(tableTask(7, 8).answer, 56);
 });

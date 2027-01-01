@@ -12,8 +12,8 @@ export const icon = {
   chev: svg(9, 15, '9 15', '<path d="m1.5 1.5 6 6-6 6"/>', 2, 'chev'),
   x: svg(18, 18, '18 18', '<path d="M3 3l12 12M15 3 3 15"/>', 2.2),
   del: svg(31, 24, '31 24', '<path d="M10 2h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H10L2 12Z"/><path d="m15 8.5 7 7m0-7-7 7"/>'),
-  arrow: svg(22, 14, '22 14', '<path d="M2 7h18M14.500 1.500 20 7l-5.500 5.500"/>', 2.2),
-  lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.500V8a1.500 1.500 0 0 1 1.500-1.500Zm1.800 0h5.400V5a2.700 2.700 0 0 0-5.400 0Z"/></svg>',
+  arrow: svg(22, 14, '22 14', '<path d="M2 7h18M14.5 1.5 20 7l-5.5 5.5"/>', 2.2),
+  lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.5V8a1.5 1.5 0 0 1 1.5-1.5Zm1.8 0h5.4V5a2.7 2.7 0 0 0-5.4 0Z"/></svg>',
 };
 
 /** Значок вкладки: столбик соробана, на котором набрано v. Рисуется снизу вверх: верхняя косточка ближе к глазу */
@@ -39,6 +39,8 @@ export const setProgress = (root: ParentNode, x: number): void => { const t = $(
 export const num = (n: number): string => (n < 0 ? MINUS : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, '\u00A0');
 /** 47 + 38 − 6 */
 export const expr = (terms: readonly number[]): string => terms.map((t, i) => i ? `${t < 0 ? MINUS : '+'}\u00A0${num(Math.abs(t))}` : num(t)).join(' ');
+/** числа, равенства и короткие слова не рвутся между строками */
+export const nb = (t: string): string => t.replace(/ ([×÷=+−]) /g, '\u00A0$1\u00A0').replace(/(^|[\s(])((?:[а-яё]{1,2} )+)(?=\S)/gi, (_, a: string, b: string) => a + b.replaceAll(' ', '\u00A0')).replace(/(\d) (?=(раз|минут|рубл|десят|сот|мин|г)[а-я]*)/g, '$1\u00A0');
 /** 4200 → «4,2» */
 export const sec = (ms: number): string => (Math.round(ms / 100) / 10).toFixed(1).replace('.', ',').replace(',0', '');
 /** plural(5, 'день', 'дня', 'дней') → «дней» */

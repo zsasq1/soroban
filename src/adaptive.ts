@@ -1,8 +1,9 @@
 /* Подстройка под ученика: скорость вспышек, слабые места, разминка, совет. */
-import type { Answer, FlashLevel, Problem, Progress, RuleId, SignChoice, Spec } from './types.ts';
-import { LESSONS } from './course.ts';
+import type { Answer, FlashLevel, Problem, Progress, RuleId, RuleStat, SignChoice, Spec } from './types.ts';
+import { LESSONS, PART1, lesson } from './course.ts';
 import { formulaOf } from './engine.ts';
-import { findProblem, flashDigits, makeProblem, trainSpec, type Rnd } from './generator.ts';
+import { findProblem, flashDigits, makeProblem, trainSpec, shuffle, type Rnd } from './generator.ts';
+import { PAIRS, makeTask, tableTask } from './tasks.ts';
 
 /* ---------- Вспышки ---------- */
 
@@ -72,6 +73,31 @@ export const weakSpots = (rules: Progress['rules'], max = 3): Weak[] => {
     .slice(0, max);
 };
 
+/* ---------- Темы второй части и таблица умножения ---------- */
+
+/** темы, где за последние десять ответов больше одной ошибки; худшие первыми */
+export const weakTopics = (skills: Progress['skills'], max = 3): { n: number; accuracy: number }[] => Object.entries(skills).flatMap(([n, s]) => {
+  const last = s?.last.slice(-10) ?? [], ok = last.filter(Boolean).length;
+  return last.length >= ENOUGH && last.length - ok > 1 && ok / last.length < 0.85 ? [{ n: +n, accuracy: ok / last.length }] : [];
+}).sort((a, b) => a.accuracy - b.accuracy).slice(0, max);
+
+/** быстрее — значит вспомнили, а не сосчитали; сюда входит и набор ответа */
+const RECALL = 4000;
+/** клетка таблицы: 0 — ещё не спрашивали, 1 — пробел, 2 — почти, 3 — знаете */
+export const tableLevel = (s: RuleStat | undefined): 0 | 1 | 2 | 3 => !s?.last.length ? 0 : !s.last.at(-1) ? 1 : s.last.slice(-3).includes(0) || s.ms > RECALL ? 2 : 3;
+export const tableCount = (t: Progress['table']): { known: number; gaps: number; asked: number } => { const l = PAIRS.map((k) => tableLevel(t[k])); return { known: l.filter((v) => v === 3).length, gaps: l.filter((v) => v === 1).length, asked: l.filter(Boolean).length }; };
+const ask = (k: string, rnd: Rnd): Problem => rnd() < 0.5 ? tableTask(+k[0]!, +k[1]!) : tableTask(+k[1]!, +k[0]!);
+/** all — вся таблица вразброс. Иначе 12 вопросов: до пяти трудных пар по два раза, между ними знакомые */
+export const tableSet = (t: Progress['table'], all: boolean, rnd: Rnd = Math.random): Problem[] => {
+  const mix = shuffle(PAIRS, rnd); if (all) return mix.map((k) => ask(k, rnd));
+  // сначала пробелы, потом ещё не проверенные, потом «почти»
+  const rank = (k: string): number => [1, 0, 2, 3][tableLevel(t[k])]!, hard = mix.filter((k) => rank(k) < 3).sort((a, b) => rank(a) - rank(b));
+  const five = hard.slice(0, 5), rest = mix.filter((k) => !five.includes(k)), easy = rest.sort((a, b) => tableLevel(t[b]) - tableLevel(t[a])), pad = easy.slice(0, 12 - five.length * 2), half = Math.ceil(pad.length / 2);
+  // одна и та же пара не стоит дважды подряд
+  const first = shuffle([...five, ...pad.slice(0, half)], rnd), second = shuffle([...five, ...pad.slice(half)], rnd); if (first.at(-1) === second[0]) second.reverse();
+  return [...first, ...second].map((k) => ask(k, rnd));
+};
+
 /** 10 примеров разминки: слабые места, а если их нет — недавние приёмы */
 export const warmupSet = (p: Readonly<Progress>, rnd: Rnd = Math.random): Problem[] => {
   // вычитание впервые в уроке 5, поэтому после четвёртого одни плюсы; трёхзначным числам в разминке рано
@@ -80,7 +106,14 @@ export const warmupSet = (p: Readonly<Progress>, rnd: Rnd = Math.random): Proble
   const recent = LESSONS.slice(0, Math.max(0, p.done)).filter((l) => l.teaches.length).slice(-3).flatMap((l) => l.teaches);
   const focus = weak.length ? weak : recent;
   const out: Problem[] = [];
-  for (let i = 0; i < 10; i++) out.push(makeProblem(focus.length ? { ...base, must: [focus[i % focus.length]!] } : base, rnd, out));
+  // пробелы таблицы и темы второй части чередуются со сложением. Большие числа сюда не берём: разминка должна быть короткой
+  const gaps = shuffle(PAIRS.filter((k) => tableLevel(p.table[k]) === 1), rnd).slice(0, 2), bad = weakTopics(p.skills, 5).map((w) => w.n), topics = [...new Set([...bad, ...LESSONS.slice(PART1, p.done).map((l) => l.n).reverse()])].filter((n) => n < 47 || n > 51).slice(0, 4);
+  const extra = topics.length ? 6 - gaps.length : 0;
+  for (let i = 0, g = 0, e = 0; i < 10; i++) {
+    if (i % 2 && e < extra) out.push(makeTask(topics[e++ % topics.length]!, rnd, out));
+    else if (i % 4 === 2 && gaps[g]) out.push(ask(gaps[g++]!, rnd));
+    else out.push(makeProblem(focus.length ? { ...base, must: [focus[i % focus.length]!] } : base, rnd, out.filter((x) => !x.task)));
+  }
   return out;
 };
 
@@ -120,8 +153,17 @@ export const advice = (answers: readonly Answer[], rules: Progress['rules'], lon
   }
   const weak = weakSpots(rules, 5).map((w) => w.rule), rule = hardest(answers, weak);
   if (rule) return `Труднее всего далась формула ${formulaOf(rule)}. ${weak.includes(rule) ? 'Завтра в разминке её будет больше.' : 'Разберите её ещё раз.'}`;
+  const by = new Map<number, number>(); for (const a of bad) if (a.problem.task?.n) by.set(a.problem.task.n, (by.get(a.problem.task.n) ?? 0) + 1);
+  const worst = [...by].sort((a, b) => b[1] - a[1])[0]; if (worst && worst[1] > 1 && by.size > 1) return `Труднее всего далась тема «${lesson(worst[0]).title}». Она будет попадаться чаще.`;
   if (bad.length === 1) return 'Одна ошибка. Посмотрите её разбор.';
   if (good.length > 1 && mean(bad) < mean(good) * 0.75) return 'Ошибались вы там, где отвечали быстрее обычного. Не торопитесь.';
   if (bad.length / answers.length > 0.4) return 'Ошибок пока много. Считайте медленнее, скорость придёт позже.';
   return 'Одной трудной формулы нет, ошибки в разных местах. Посмотрите их разбор.';
+};
+
+/** совет после таблицы: что осталось закрыть */
+export const tableAdvice = (t: Progress['table']): string => {
+  const gaps = PAIRS.filter((k) => tableLevel(t[k]) === 1), { known } = tableCount(t);
+  if (gaps.length) return `Остались пробелы: ${gaps.slice(0, 4).map((k) => `${k[0]}\u00A0×\u00A0${k[1]}`).join(', ')}${gaps.length > 4 ? ` и ещё ${gaps.length - 4}` : ''}.`;
+  return known === PAIRS.length ? 'Вся таблица закрыта. Возвращайтесь к ней раз в неделю, чтобы не забылась.' : `Пробелов нет. Уверенно вы знаете ${known} из ${PAIRS.length} пар.`;
 };

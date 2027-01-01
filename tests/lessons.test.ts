@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { RuleId } from '../src/types.ts';
-import { BLOCKS, LESSONS, rulesAfter } from '../src/course.ts';
+import { BLOCKS, LESSONS, PART1, rulesAfter } from '../src/course.ts';
 import { applyMoves, digitsOf, explain, formulaOf, rulesOf } from '../src/engine.ts';
 import { KYU, TIP, goalOf, lessonSize, lessonText, movesOf, showCols, type LessonStep } from '../src/lessons.ts';
 import { expr, num } from '../src/ui.ts';
 
-const all = LESSONS.map((l) => ({ l, t: lessonText(l.n) }));
+/** только первая часть: уроки 31–60 проверяет lessons2.test.ts */
+const all = LESSONS.slice(0, PART1).map((l) => ({ l, t: lessonText(l.n) }));
 const each = (f: (s: LessonStep, n: number, where: string) => void): void => { for (const { l, t } of all) t.steps.forEach((s, i) => f(s, l.n, `урок ${l.n}, шаг ${i + 1} (${s.eq})`)); };
 const termsOf = (s: LessonStep): number[] => [s.at, ...(s.add ?? [])];
 /** «2 480 + 1 375» → [2480, 1375]; не пример — null */
@@ -204,7 +205,7 @@ test('подсказка про настоящий соробан ровно о�
 
 test('у каждого блока есть слова для нового кю, числа упражнений разумны', () => {
   assert.deepEqual(Object.keys(KYU).map(Number).sort((a, b) => a - b), BLOCKS.map((b) => b.kyu).sort((a, b) => a - b));
-  for (const l of LESSONS) {
+  for (const l of LESSONS.slice(0, PART1)) {
     const z = lessonSize(l.n); assert.ok(z.image === 6 && z.test === 10 && z.hands >= 3 && z.fade >= 6, `урок ${l.n}`);
     if ([27, 29, 30].includes(l.n)) assert.ok(z.hands <= 5 && z.fade > z.hands, `урок ${l.n}`);
   }
