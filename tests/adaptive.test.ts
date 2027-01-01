@@ -198,3 +198,9 @@ test('задачи: до урока 24 их нет, темы открывают�
   for (const done of [24, 31, 45, 58, 60]) { const r = seeded(done), was: ReturnType<typeof storyTask>[] = []; for (let i = 0; i < 80; i++) { const p = storyTask(done, [], r, was); was.push(p); assert.ok(p.task!.rows && (p.task!.n <= done || p.task!.n === 57)); if (done < 32) assert.ok(!p.task!.rows!.some(([name]) => name === 'Берёте'), 'умножение ещё не пройдено'); } }
   assert.equal(tableTask(7, 8).answer, 56);
 });
+
+test('до уроков умножения разминка и задачи его не дают', () => {
+  const r = seeded(7), p = progress(25); p.skills[57] = { ok: 5, bad: 5, ms: 9000, last: [1, 0, 1, 0, 1, 0, 1, 0, 1, 0] };
+  for (let i = 0; i < 100; i++) assert.ok(warmupSet(p, r).every((x) => !x.task));
+  for (let i = 0; i < 400; i++) { const rows = storyTask(32, [], r).task!.rows!; if (rows.some(([n]) => n === 'Берёте')) assert.match(rows[0]![1], /^\d\d\D/); }
+});

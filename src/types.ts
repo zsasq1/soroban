@@ -250,6 +250,8 @@ export interface AbacusOptions {
   hint?: boolean;
   /** числа под столбиками */
   labels?: boolean;
+  /** деление: столько столбиков справа отдано делимому, левее пустой, ещё левее ответ */
+  split?: number;
   /** ограничение размера; сам соробан вписывается в родителя */
   maxBead?: number;
   onchange?: (value: number) => void;

@@ -121,11 +121,12 @@ export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { bli
       // ответ отъезжает влево, освобождая место верному, а не прыгает
       const to = given.getBoundingClientRect(), dx = from.left + from.width / 2 - to.left - to.width / 2;
       if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !document.documentElement.classList.contains('calm')) given.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
-      live.textContent = `Неверно. Ваш ответ ${answerText(p, n)}, верный ${answerText(p)}`;
-      const why = e.explain && (() => e.explain!(p, n)), tip = e.tip?.(p);
+      const why = e.explain && (() => e.explain!(p, n)), tip = e.tip?.(p), held = under.contains(document.activeElement);
+      live.textContent = `Неверно. Ваш ответ ${answerText(p, n)}, верный ${answerText(p)}. ${tip ?? ''}`;
       choice = tip ? createChoice(['Дальше', go]) : why ? createChoice(['Разобрать', why], ['Дальше', go]) : createChoice(['Дальше', go]);
       if (tip) choice.el.prepend(el(`<p class="tip">${nb(tip)}</p>`));
-      under.replaceChildren(choice.el);
+      // панель убрали вместе с фокусом: отдаём его кнопке «Дальше»
+      under.replaceChildren(choice.el); if (held) choice.el.querySelector<HTMLElement>('button:last-of-type')!.focus({ preventScroll: true });
     }
     e.answer(p, n, ok, ms);
   };

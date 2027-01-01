@@ -98,7 +98,7 @@ export const partsOf = (a: Answer, cols: number): Part[] => {
 
 /** разбор задания второй части: те же шаги, но строками; условие задачи остаётся наверху */
 const climbScreen = (nav: Nav, { problem: p, given, ok }: Answer): Screen => {
-  const { rows, text, why } = p.task!, sum = nb(lineOf(p)), said = ok || given === null ? '' : `<p class="hint">Вы ответили ${answerText(p, given).replace(/\.$/, '')}.</p>`;
+  const { rows, text, why } = p.task!, sum = nb(lineOf(p)), said = ok || given === null ? '' : `<p class="hint">${given === p.answer ? 'Ответ верный, но справа осталось лишнее. То, что разделили, убирают.' : `Вы ответили ${answerText(p, given).replace(/\.$/, '')}.`}</p>`;
   const s = el(`<section class="screen full exp${rows ? ' tale' : ''}">${topBar()}${rows ? `<div class="story">${billView(rows)}<p class="q">${nb(text)}</p></div>` : `<div class="sum" style="--em:${emOf(sum).toFixed(2)}">${sum}</div>`}
     <div class="mid"></div><div class="say"><div class="now-step" aria-live="polite"></div></div>
     <div class="pair"><button type="button" class="cap quiet">Назад</button><button type="button" class="cap">Дальше</button></div></section>`);

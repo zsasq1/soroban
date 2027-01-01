@@ -37,8 +37,8 @@ const ONE = ['', '', 'двойку', 'тройку', 'четвёрку', 'пят
 /** как запомнить клетку таблицы */
 export const trick = (p: number, q: number): string => {
   const a = Math.min(p, q), b = Math.max(p, q), r = a * b;
-  if (a === 7 && b === 8) return 'Цифры идут подряд: 5, 6, 7, 8. Пятьдесят шесть — это семью восемь.';
-  if (a === 7 && b === 7) return 'Сорок девять запоминают как есть. Рядом 7 × 8: там на одну семёрку больше.';
+  if (a === 7 && b === 8) return 'Цифры идут подряд: 5, 6, 7, 8. То есть 56 = 7 × 8.';
+  if (a === 7 && b === 7) return 'Запомните как есть: семью семь — сорок девять.';
   if (a === 8 && b === 8) return 'Шестьдесят четыре — это 32 и ещё раз 32.';
   if (b === 9) return `Десять раз по ${a} — это ${a * 10}. Уберите одну ${ONE[a]}: ${a * 10} ${M} ${a} = ${r}.`;
   if (a === 2) return `Удвойте ${b}: ${b} + ${b} = ${r}.`;
@@ -103,10 +103,10 @@ const div = (n: number, a: number, b: number): Problem => {
   return task(n, `${x(a)} ÷ ${b}`, q, out, { calc: [a, '÷', b] });
 };
 /** на 4 в уме делят дважды пополам */
-const divMind = (n: number, a: number, b: number): Problem => b === 4 ? task(n, `${a} ÷ 4`, a / 4, [[`${a} ÷ 2 = ${a / 2}`, 'Разделить на 4 — значит дважды взять половину.'], [`${a / 2} ÷ 2 = ${a / 4}`, 'И ещё раз пополам.']], { calc: [a, '÷', b] }) : div(n, a, b);
+const divMind = (n: number, a: number, b: number): Problem => b === 4 ? task(n, `${x(a)} ÷ 4`, a / 4, [[`${x(a)} ÷ 2 = ${x(a / 2)}`, 'Разделить на 4 — значит дважды взять половину.'], [`${x(a / 2)} ÷ 2 = ${x(a / 4)}`, 'И ещё раз пополам.']], { calc: [a, '÷', b] }) : div(n, a, b);
 const withRest = (n: number, a: number, b: number): Problem => {
   const q = Math.floor(a / b), r = a % b;
-  return task(n, `${a} ÷ ${b}`, q * REST + r, [[`${q} × ${b} = ${q * b}`, `В таблице на ${b} это ближайшее число, которое не больше ${a}.`], [`${a} ${M} ${q * b} = ${r}`, `Это остаток. Он всегда меньше делителя: ${r} меньше ${b}.`], [`${q}, остаток ${r}`, 'Сначала называем частное, потом остаток.']], { calc: [a, '÷', b], rest: true });
+  return task(n, `${a} ÷ ${b}`, q * REST + r, [[`${q} × ${b} = ${q * b}`, `В таблице на ${b} это ближайшее число, которое не больше ${a}.`], [`${a} ${M} ${q * b} = ${r}`, `Это остаток. Он всегда меньше делителя: ${r} меньше ${b}.`], [`${q}, остаток ${r}`, 'Сначала называем частное, потом остаток.']], { calc: [a, '÷', b], rest: true, hint: [`${q} × ${b} = ${q * b}`] });
 };
 const unhalf = (n: number, q: number, m: 5 | 50 | 25): Problem => {
   const a = q * m, k = m === 25 ? 4 : 2, cut = m === 5 ? 10 : 100;
@@ -159,9 +159,9 @@ const pctWhy = (p: number, a: number): Ladder => {
   if (p === 90) return [[`10% = ${x(a / 10)}`, 'Десятая часть числа.'], [`${x(a)} ${M} ${x(a / 10)} = ${x(a * 0.9)}`, '90% — это всё число без десятой части.']];
   return percentParts(p, a).map(([q, v, t]): Line => [`${q}% = ${x(v)}`, t]);
 };
-export const percent = (n: number, p: number, a: number): Problem => task(n, `${p}% от ${x(a)}`, Math.round(p * a / 100), pctWhy(p, a), p === 10 ? { hint: ['10% — это десятая часть'] } : p === 50 ? { hint: ['50% — это половина'] } : p === 25 ? { hint: ['25% — это четверть'] } : p === 1 ? { hint: ['1% — это сотая часть'] } : {});
+export const percent = (n: number, p: number, a: number): Problem => task(n, `${p}% от ${x(a)}`, Math.round(p * a / 100), pctWhy(p, a), p === 10 ? { hint: ['10% — это десятая часть'] } : p === 50 ? { hint: ['50% — это половина'] } : p === 25 ? { hint: ['25% — это четверть'] } : p === 1 ? { hint: ['1% — это сотая часть'] } : p < 5 ? { hint: [`1% = ${x(a / 100)}`] } : {});
 const saleWhy = (p: number, a: number, sign: 1 | -1): Ladder => { const part = Math.round(a * p / 100); return [...pctWhy(p, a), [`${x(a)} ${sign > 0 ? '+' : M} ${x(part)} = ${x(a + sign * part)}`, sign > 0 ? 'Надбавку прибавляем.' : 'Скидку вычитаем.']]; };
-const sale = (n: number, p: number, a: number, sign: 1 | -1): Problem => task(n, `${x(a)} ${sign > 0 ? '+' : M} ${p}%`, a + sign * Math.round(a * p / 100), saleWhy(p, a, sign));
+const sale = (n: number, p: number, a: number, sign: 1 | -1): Problem => task(n, `${x(a)} ${sign > 0 ? '+' : M} ${p}%`, a + sign * Math.round(a * p / 100), saleWhy(p, a, sign), p === 50 && sign < 0 ? { hint: ['50% — это половина'] } : {});
 
 const FRACTIONS: [up: number, down: number, sign: string, part: string][] = [
   [1, 3, '⅓', 'треть'], [2, 3, '⅔', 'треть'], [1, 4, '¼', 'четверть'], [3, 4, '¾', 'четверть'], [1, 5, '⅕', 'пятая часть'], [2, 5, '⅖', 'пятая часть'], [3, 5, '⅗', 'пятая часть'], [4, 5, '⅘', 'пятая часть'],
@@ -211,7 +211,7 @@ const far = (v: number, h: number): Problem => story(59, 'Сколько кил�
 const speed = (where: string, v: number, h: number): Problem => story(59, 'С какой скоростью вы ехали?', v, 'км/ч', [[where, `${v * h}\u00A0км`], ['В пути', hours(h)]], div(0, v * h, h).task!.why);
 
 const pills = (t: number, k: number): Problem => story(60, 'Сколько таблеток за приём?', k, 'табл.', [['Назначено', `${x(t * k)}\u00A0мг`], ['В одной таблетке', `${t}\u00A0мг`]], [[`${x(t * k)} ÷ ${t} = ${k}`, `${t} помещается в ${x(t * k)} ровно ${times(k)}.`]], `${x(t * k)} ÷ ${t}`);
-const byWeight = (d: number, w: number): Problem => story(60, 'Сколько миллиграммов?', d * w, 'мг', [['Доза', `${d}\u00A0мг на 1\u00A0кг`], ['Вес', `${w}\u00A0кг`]], (d % 10 ? mul(0, w, d) : d === 10 ? shiftUp(0, w, 0, 1) : tens(0, w, d)).task!.why, d === 10 ? `${w} × 10` : undefined);
+const byWeight = (d: number, w: number): Problem => story(60, 'Сколько миллиграммов?', d * w, 'мг', [['Доза', `${d}\u00A0мг на 1\u00A0кг`], ['Вес', `${w}\u00A0кг`]], (w % 10 === 0 ? tens(0, d, w) : d % 10 ? mul(0, w, d) : d === 10 ? shiftUp(0, w, 0, 1) : tens(0, w, d)).task!.why, d === 10 ? `${w} × 10` : undefined);
 const fill = (c: number, k: number): Problem => story(60, 'Сколько миллилитров набрать?', k, 'мл', [['Нужно', `${c * k}\u00A0мг`], ['В 1\u00A0мл', `${c}\u00A0мг`]], [[`${c * k} ÷ ${c} = ${k}`, `В ${k}\u00A0мл как раз ${times(k)} по ${c}\u00A0мг.`]], `${c * k} ÷ ${c}`);
 const drip = (v: number, h: number): Problem => story(60, 'Сколько миллилитров в час?', v / h, 'мл/ч', [['Раствор', `${x(v)}\u00A0мл`], ['Ввести за', hours(h)]], h === 2 ? [[`${x(v)} ÷ 2 = ${v / 2}`, 'Делим объём на число часов.']] : h === 4 ? divMind(0, v, 4).task!.why : div(0, v, h).task!.why, `${x(v)} ÷ ${h}`);
 const course = (a: number, b: number, d: number): Problem => story(60, 'Сколько таблеток на весь курс?', a * b * d, 'табл.', [['За один приём', `${a}\u00A0табл.`], ['Приёмов в день', String(b)], ['Курс', days(d)]], [[`${a} × ${b} = ${a * b}`, 'Столько таблеток в день.'], [`${a * b} × ${d} = ${a * b * d}`, `Умножаем на ${days(d)}.`]]);
@@ -328,8 +328,8 @@ export const opTask = (op: string, done: number, weak: readonly number[], rnd: R
 export const storyTopics = (done: number): number[] => [57, 58, 59, 60].filter((n, i) => done >= (i ? n : 24));
 export const storyTask = (done: number, weak: readonly number[], rnd: Rnd = Math.random, avoid: readonly Problem[] = []): Problem => {
   const all = storyTopics(done), bad = all.filter((n) => weak.includes(n)), n = pick(rnd, bad.length && rnd() < 1 / 3 ? bad : all);
-  // до уроков умножения — только сдача
-  return makeTask(n, rnd, avoid, (p) => done > 31 || !p.task!.rows!.some(([name]) => name === 'Берёте'));
+  // до уроков умножения — только сдача, до урока 33 — только двузначные цены
+  return makeTask(n, rnd, avoid, (p) => done > 32 || !p.task!.rows!.some(([name]) => name === 'Берёте') || (done > 31 && !/^\d{3}/.test(p.task!.rows![0]![1])));
 };
 
 /** новое задание урока; avoid — недавние, их не повторять */

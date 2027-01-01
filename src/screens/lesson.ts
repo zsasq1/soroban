@@ -93,7 +93,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   const s = el(`<section class="screen full les" aria-label="Урок ${n}. ${l.title}">${topBar({ progress: 0, sheet: true })}</section>`), top = $(s, '.top'), sheet = $(top, '[data-sheet]');
   let view: View | null = null, slow = true;
   /** приёмы и числа, на которых сорвался зачёт */
-  let faults: RuleId[] = [], missed: number[] = [], fixed = false;
+  let faults: RuleId[] = [], missed: number[] = [], redo: Problem[] = [], fixed = false;
 
   /* ---------- Полоса и черновик ---------- */
   const order: [LessonStage, number][] = [['show', shown], ['image', size.image], ['hands', size.hands], ['fade', size.fade], ['test', size.test]], total = order.reduce((a, [, k]) => a + k, 0);
@@ -127,13 +127,13 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   const page = (title: string, text: string, foot: ReturnType<typeof ends>, more: Partial<View> = {}): View => ({ lay: 'text', nodes: [el(`<div class="mid say swap"><h2 class="eq">${title}</h2><p>${text}</p></div>`), foot.el], key: foot.key, ...more });
 
   /* ---------- Переход между этапами ---------- */
-  const fixCount = (): number => (new Set(faults).size > 3 ? 8 : 6), mine = split ? ['Делим косточками', 'Справа стоит число, которое делим. Ответ набирайте слева, по цифре, а справа убирайте то, что уже разделили.'] : ['Умножаем косточками', 'Соробан пустой. Наберите первое произведение и прибавляйте к нему следующие.'];
+  const fixCount = (): number => Math.max(new Set(faults).size > 3 ? 8 : 6, redo.length), mine = split ? ['Делим косточками', 'Справа стоит число, которое делим. Ответ набирайте слева, его единицы — в столбике с крупной точкой. Справа убирайте то, что уже разделили.'] : ['Умножаем косточками', 'Соробан пустой. Наберите первое произведение и прибавляйте к нему следующие.'];
   const WORDS: Record<Exercise, [title: string, text: () => string]> = {
     image: ['Образы', () => 'Соробан покажется на секунду и исчезнет. Введите число, которое увидели.'],
     hands: read ? ['Наберите числа', () => 'На экране число. Наберите его косточками и нажмите «Готово».'] : two ? [mine[0]!, () => mine[1]!] : ['Считаем косточками', () => 'Первое число уже стоит на соробане. Остальное прибавьте или вычтите сами.'],
     fade: read ? ['Читаем быстрее', () => 'Снова числа. С каждым верным ответом соробан виден всё меньше времени.'] : two ? [story ? 'Решаем с подсказкой' : 'Считаем с подсказкой', () => `Под ${story ? 'задачей' : 'примером'} стоят строки решения, последнюю досчитайте сами. С каждым верным ответом они бледнеют, пока не исчезнут.`] : ['Считаем в уме', () => 'Представьте косточки на тех же местах и двигайте их в уме. С каждым верным ответом соробан бледнеет, пока не исчезнет.'],
     test: ['Зачёт', () => read ? '10 чисел: одни прочитать, другие набрать. Нужно 9 верных.' : two ? `10 ${many} без подсказок. Нужно 9 верных.` : '10 примеров без соробана и без формул. Нужно 9 верных.'],
-    fix: ['Работа над ошибками', () => `${fixCount()} ${read ? 'чисел, среди них те, где вы ошиблись' : two ? `${many} на ту же тему, с подсказкой` : 'примеров на то, что не получилось'}. Потом новый зачёт.`],
+    fix: ['Работа над ошибками', () => `${fixCount()} ${read ? 'чисел, среди них те, где вы ошиблись' : two ? `${many} с подсказкой: ${redo.length ? `те, где вы ошиблись${redo.length < 6 ? ', и похожие' : ''}` : 'на ту же тему'}` : 'примеров на то, что не получилось'}. Потом новый зачёт.`],
   };
   const build = (stage: Exercise, d?: LessonDraft): View => stage === 'image' ? blinkView(stage, d) : stage === 'hands' ? handsView(d) : stage === 'fade' ? (read ? blinkView(stage, d) : padView(stage, d)) : read ? examView(stage, d) : padView(stage, d);
   const intro = (stage: Exercise, d?: LessonDraft): void => {
@@ -150,7 +150,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   const slots = split ? slot2(n) : 0;
   const showView = (from: number): View => {
     if (!steps.length) return slideView(from);
-    const life = new Life(), cols = showCols(n), ab = createAbacus({ cols, hint, labels: read, onchange: (v) => moved(v) });
+    const life = new Life(), cols = showCols(n), ab = createAbacus({ cols, hint, labels: read, split: slots, onchange: (v) => moved(v) });
     // деление: под соробаном подписаны ответ и остаток
     const q = cols - 1 - slots, marks = split ? createMarks(q, slots) : null; if (marks) ab.el.append(marks.el);
     const mid = el(`<div class="mid${split ? ' low' : ''}"></div>`), acts = el('<div class="mini-acts"></div>'), say = el('<div class="say"><div class="now-step" aria-live="polite"></div></div>'), pair = el('<div class="pair"></div>'), now = $(say, '.now-step');
@@ -175,9 +175,9 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     };
     /** подсказка в задании: показали и вернули как было, дальше снова сам ученик */
     const help = async () => {
-      const my = ++turn, x = cur(); ab.setTouch(false); ab.set(x.at);
+      const my = ++turn, x = cur(); ab.setTouch(false); ab.set(x.at); marks?.set('', '');
       await life.sleep(350); if (my !== turn || !await ab.play(movesOf(x, cols), { slow: true, hand: true })) return;
-      await life.sleep(900); if (my === turn) again();
+      live(); await life.sleep(900); if (my === turn) again();
     };
     const again = () => { turn++; made = 0; ab.set(cur().at); live(); ab.setTouch(true); tryActs(); };
     const tryActs = () => acts.replaceChildren(...ab.value === cur().at && !resets ? [] : [button('Сначала', '', () => { resets++; again(); })], ...resets > 1 || made > movesOf(cur(), cols).length + 4 ? [button('Показать', '', () => void help())] : []);
@@ -266,7 +266,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     // первая половина — самые короткие цепочки: сначала освоить сам приём
     const set = !spec ? makeTasks(n, need, Math.random, fits).sort((a, b) => short(a) - short(b)) : read ? toBuild(need).map((x) => problem([x])) : [...makeSet({ ...spec, terms: [spec.terms[0], spec.terms[0]] }, half), ...makeSet(spec, need - half)];
     const b = split ? Math.max(...set.map((p) => slotOf(p.task!.calc![0]))) : 0, cols = Math.max(...set.map((p) => two ? String(Math.max(...Object.values(beadsOf(p, b)))).length : colsFor(p.terms)));
-    const live = () => marks?.set(...splitUp(ab.value, b)), ab = createAbacus({ cols, touch: true, hint, onchange: live }), marks = split ? createMarks(cols - 1 - b, b) : null, mid = el(`<div class="mid${split ? ' low' : ''}"></div>`); mid.append(ab.el); if (marks) ab.el.append(marks.el);
+    const live = () => marks?.set(...splitUp(ab.value, b)), ab = createAbacus({ cols, touch: true, hint, split: b, onchange: live }), marks = split ? createMarks(cols - 1 - b, b) : null, mid = el(`<div class="mid${split ? ' low' : ''}"></div>`); mid.append(ab.el); if (marks) ab.el.append(marks.el);
     let step = d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, last: Answer | null = null;
     const next = () => { if (step >= need) return intro(after('hands')); task.ask(set[step]!); live(); };
     const task = createBuild(ab, {
@@ -274,7 +274,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       next, ...(read ? {} : { explain: () => nav.over({ id: 'explain', answer: last! }, next) }),
     }, b);
     task.under.addEventListener('click', live);
-    return { lay: 'hands', nodes: [task.el, mid, task.under], start() { bar('hands', step / need); next(); }, stop() { task.stop(); ab.stop(); ab.destroy(); }, key: (e) => task.key(e) };
+    return { lay: 'hands', nodes: [task.el, mid, task.under], start() { bar('hands', step / need); next(); }, stop() { task.stop(); ab.stop(); ab.destroy(); }, key(e) { const used = task.key(e); live(); return used; } };
   };
 
   /* ---------- 4–5. Примеры с панелью: бледнеющий соробан, зачёт, работа над ошибками ---------- */
@@ -282,7 +282,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   const recent = (): RuleId[] => rulesAfter(n).filter((x) => !x.startsWith('direct') && store.data.rules[x]?.last.slice(-10).includes(0));
   const padView = (stage: 'fade' | 'test' | 'fix', d?: LessonDraft): View => {
     const exam = stage === 'test', life = new Life(), need = stage === 'fix' ? fixCount() : size[stage], must = stage === 'fix' && !two ? (faults.length ? faults : recent()) : [], spec = two ? null : { ...lessonSpec(n), ...(must.length && { must }) };
-    const asked: Problem[] = [], answers: Answer[] = [], make = (): Problem => spec ? makeProblem(spec, Math.random, asked) : makeTask(n, Math.random, asked), stock = spec ? makeSet(spec, need + 1) : makeTasks(n, need + 1);
+    const asked: Problem[] = [], answers: Answer[] = [], make = (): Problem => spec ? makeProblem(spec, Math.random, asked) : makeTask(n, Math.random, asked), stock = spec ? makeSet(spec, need + 1) : [...stage === 'fix' ? redo : [], ...makeTasks(n, need + 1)].slice(0, need + 1);
     const cols = spec ? Math.max(...stock.map((p) => colsFor(p.terms))) : 0, ab = exam || two ? null : createAbacus({ cols });
     let step = exam ? 0 : d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, level = d?.fade ?? 0, finished = false;
     /** бледнеет соробан, а во второй части — строки подсказки */
@@ -340,7 +340,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       const kyu = store.passLesson(n); bar('test', 1); return open(endView(report, wrong, true, kyu));
     }
     const rules = [...new Set(wrong.flatMap((a) => a.problem.rules))], hard = rules.filter((x) => !x.startsWith('direct'));
-    faults = hard.length ? hard : rules; missed = [...new Set(wrong.map((a) => a.problem.answer))]; fixed = true;
+    faults = hard.length ? hard : rules; missed = [...new Set(wrong.map((a) => a.problem.answer))]; if (two) redo = wrong.map((a) => a.problem); fixed = true;
     save('fix'); bar('fix', 0); open(endView(report, wrong, false));
   };
   const endView = (report: SessionReport, wrong: Answer[], passed: boolean, kyu: number | null = null): View => {

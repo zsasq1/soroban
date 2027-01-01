@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Answer, RuleId, SessionResult, Store } from '../src/types.ts';
-import { BROKEN, KEY, MAX_FILE, createStore, empty, readCopy, shift, weekday, type Saved } from '../src/store.ts';
+import { BROKEN, KEY, MAX_FILE, OLD, createStore, empty, readCopy, shift, weekday, type Saved } from '../src/store.ts';
 import { makeTask, tableTask } from '../src/tasks.ts';
 
 const disk = (start?: string) => { const m = new Map<string, string>(start === undefined ? [] : [[KEY, start]]); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
@@ -256,4 +256,12 @@ test('вторая часть: темы, клетки таблицы, очки, 
   assert.equal(s.data.trainDay, '2027-01-04'); assert.equal(s.data.days[0]!.ms, 0, 'график скорости — только про сложение и вычитание'); assert.equal(s.data.days[0]!.all, 23);
   s.finish({ mode: 'tasks', amount: 10, signs: '±', answers: [a(makeTask(57), true, 120_000)] }); assert.equal(s.data.skills['57']!.ms, 120_000, 'длинная задача не обрезается до минуты');
   const b = createStore(null, noon('2027-01-04')); assert.equal(b.importText(s.exportText()), null); assert.deepEqual(b.data, s.data);
+});
+
+test('прогресс первой части переезжает, а старая версия сайта в соседней вкладке его не портит', async () => {
+  const first = { ...empty(), done: 30, points: 900, rev: 40 }, d = disk(); d.m.set(OLD, JSON.stringify(first));
+  const s = createStore(d, noon('2027-01-04')); assert.deepEqual([s.data.done, s.data.points], [30, 900]);
+  s.passLesson(31); await tick(); assert.equal(JSON.parse(d.m.get(KEY)!).done, 31); assert.equal(d.m.get(OLD), JSON.stringify(first), 'прежняя запись цела');
+  // старая версия не знает урока 31 и записала бы ноль
+  d.m.set(OLD, JSON.stringify({ ...empty(), rev: 999 })); assert.equal(createStore(d, noon('2027-01-04')).data.done, 31); s.passLesson(32); await tick(); assert.equal(JSON.parse(d.m.get(KEY)!).done, 32);
 });

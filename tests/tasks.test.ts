@@ -82,3 +82,12 @@ test('ответ словами', () => {
   const p = makeTask(38, seeded(1)); assert.match(answerText(p), /^\d ост\. \d$/);
   assert.match(answerText(makeTask(56, seeded(2))), /^\d+%$/); assert.match(answerText(makeTask(57, seeded(3))), /^[\d\u00A0]+\u00A0₽$/);
 });
+
+test('подсказка есть у каждого задания и не содержит всего решения', () => {
+  for (const n of LESSON_TASKS) { const r = seeded(n * 31); for (let i = 0; i < SEEDS; i++) {
+    const p = makeTask(n, r), { text, hint, why, rest } = p.task!, lines = hint ?? why.slice(0, -1).map(([l]) => l), last = why.at(-1)![0];
+    assert.ok(lines.length, `${n}: ${text}`); if (why.length > 1) assert.ok(!lines.includes(last), `${n}: ${text}`);
+    if (rest) assert.equal(lines.length, 1); if (n === 54 && text.includes('50%') && text.includes('−')) assert.ok(!lines.join().includes('='));
+    for (const l of [text, ...lines, ...why.flat()]) assert.doesNotMatch(l, /\d{4}/, `${n}: ${l}`);
+  } }
+});

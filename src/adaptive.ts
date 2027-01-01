@@ -107,7 +107,7 @@ export const warmupSet = (p: Readonly<Progress>, rnd: Rnd = Math.random): Proble
   const focus = weak.length ? weak : recent;
   const out: Problem[] = [];
   // пробелы таблицы и темы второй части чередуются со сложением. Большие числа сюда не берём: разминка должна быть короткой
-  const gaps = shuffle(PAIRS.filter((k) => tableLevel(p.table[k]) === 1), rnd).slice(0, 2), bad = weakTopics(p.skills, 5).map((w) => w.n), topics = [...new Set([...bad, ...LESSONS.slice(PART1, p.done).map((l) => l.n).reverse()])].filter((n) => n < 47 || n > 51).slice(0, 4);
+  const gaps = shuffle(PAIRS.filter((k) => tableLevel(p.table[k]) === 1), rnd).slice(0, 2), bad = weakTopics(p.skills, 5).map((w) => w.n).filter((n) => n <= p.done), topics = [...new Set([...bad, ...LESSONS.slice(PART1, p.done).map((l) => l.n).reverse()])].filter((n) => n < 47 || n > 51).slice(0, 4);
   const extra = topics.length ? 6 - gaps.length : 0;
   for (let i = 0, g = 0, e = 0; i < 10; i++) {
     if (i % 2 && e < extra) out.push(makeTask(topics[e++ % topics.length]!, rnd, out));

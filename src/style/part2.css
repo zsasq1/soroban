@@ -44,6 +44,7 @@
   .tbl .ends{grid-template-columns:auto 1fr;align-items:center;gap:8px}
   .tbl .cap{width:auto;padding:0 18px;font-size:16px;white-space:nowrap}
   .tbl .txt{font-size:15px;line-height:1.2}
+  .tbl .tip p:last-child{font-size:15px}
 }
 @media (min-width:640px) and (max-height:500px){
   .tbl{--cell:clamp(24px,(100dvh - var(--pt) - var(--pb) - 106px)/8,36px);display:grid;grid-template:48px auto 1fr auto/1.2fr 1fr;column-gap:28px}
@@ -114,6 +115,8 @@
 .tale .ans{--h:54px;margin-top:6px}
 .tale .tips{margin-top:6px;font-size:17px}
 .exp>.story .q{font-size:19px;margin-top:10px}
+/* на низком экране короткие строки подсказки встают по две в ряд */
+@media (max-height:620px){.tale .tips{flex-flow:row wrap;justify-content:center;gap:0 18px;font-size:16px}}
 @media (min-width:900px),(min-width:640px) and (max-height:500px){.exp>.story{grid-area:3/2}}
 .opts.many{gap:3px}
 .opts.many button{font-size:22px}

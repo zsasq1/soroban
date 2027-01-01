@@ -9,6 +9,7 @@
 .rod{position:absolute;top:0;bottom:0;left:calc(var(--w)*(var(--c) + .5) - 2px);width:4px;background:linear-gradient(90deg,#0002,transparent 30%,#0003),var(--rod)}
 .beam{position:absolute;left:0;right:0;top:calc(var(--h)*2);height:10px;background:linear-gradient(var(--beam1),var(--beam2));z-index:3}
 .beam i{position:absolute;top:50%;left:calc(var(--w)*(var(--c) + .5));width:4px;height:4px;margin:-2px;border-radius:50%;background:#F3E6D3}
+.beam .unit-dot{width:8px;height:8px;margin:-4px}
 .bead{position:absolute;left:0;top:0;width:calc(var(--w) - 6px);height:calc(var(--h) - 1px);background:var(--bead) 0 0/100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
 /* косточку держит палец: положение без перехода, яркость с переходом */
 .bead.held{transition-duration:0s,200ms}

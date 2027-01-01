@@ -15,10 +15,10 @@ export const tableScreen = (nav: Nav): Screen => {
     <div class="ends"><button type="button" class="cap">${gaps || !asked ? asked ? 'Закрыть пробелы' : 'Проверить себя' : known < PAIRS.length ? 'Двенадцать вопросов' : 'Повторить'}</button><button type="button" class="txt">Вся таблица вразброс</button></div></section>`);
   const tip = $(s, '.tip'), grid = $(s, '.grid'); let cur = '';
   const say = (h: string) => tip.replaceChildren(el(`<div class="swap">${h}</div>`));
-  const plain = () => say(asked ? `<p class="eq">${pairsWords(known)}</p><p class="dim">Нажмите на клетку, чтобы увидеть, как её запомнить.</p>` : '<p class="eq">36 пар</p><p class="dim">Сначала проверим, что вы уже помните. Нажмите на клетку, чтобы увидеть, как её запомнить.</p>');
+  const plain = () => say(asked ? `<p class="eq">${pairsWords(known)}</p><p class="dim">Нажмите на клетку, чтобы увидеть, как её запомнить.</p>` : '<p class="eq">36 пар</p><p class="dim">Проверьте, что вы уже помните, или нажмите на клетку.</p>');
   const pick = (a: number, b: number) => {
     const k = `${a}${b}`; cur = cur === k ? '' : k; grid.classList.toggle('picked', !!cur);
-    for (const x of grid.children) { const d = (x as HTMLElement).dataset; x.classList.toggle('sel', !!cur && ((+d.a! === a && +d.b! === b) || (+d.a! === b && +d.b! === a))); x.classList.toggle('hot', !!cur && (+d.r! === a || +d.c! === b)); }
+    for (const x of grid.children) { const d = (x as HTMLElement).dataset; x.classList.toggle('sel', !!cur && ((+d.a! === a && +d.b! === b) || (+d.a! === b && +d.b! === a))); x.classList.toggle('hot', !!cur && (+d.r! === a || +d.c! === b)); if (d.a) x.setAttribute('aria-pressed', String(cur === d.a + d.b!)); }
     if (cur) say(`<p class="eq">${a} × ${b} = ${a * b}</p><p>${nb(trick(a, b))}</p>`); else plain();
   };
   grid.addEventListener('click', (e) => { const d = (e.target as Element).closest<HTMLElement>('button')?.dataset; if (d) pick(+d.a!, +d.b!); });

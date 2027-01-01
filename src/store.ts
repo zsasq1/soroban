@@ -5,7 +5,9 @@ import { advice, tableAdvice } from './adaptive.ts';
 import { pairOf } from './tasks.ts';
 import { plural, sec } from './ui.ts';
 
-export const KEY = 'soroban';
+/** Ключ сменился вместе со второй частью: прежняя версия сайта, оставшаяся в соседней вкладке, не понимает уроков после 30-го и стёрла бы прогресс.
+ *  Прежний прогресс берём один раз и не трогаем. Появится третья часть — снова новый ключ */
+export const KEY = 'soroban2', OLD = 'soroban';
 export const BROKEN = 'soroban-broken';
 export const MAX_FILE = 2 * 1024 * 1024;
 export const TOO_BIG = 'Файл слишком большой: копия прогресса занимает меньше 2 МБ.';
@@ -142,7 +144,7 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
   const data = empty(), today = (): string => localDate(now());
   /* rev растёт с каждым изменением: по нему видно, чей прогресс новее, если открыты две вкладки */
   let rev = 0, raw: string | null = null, dirty = false, timer: ReturnType<typeof setTimeout> | undefined, seen = today();
-  const read = (): string | null => { try { return disk?.getItem(KEY) ?? null; } catch { return null; } };
+  const read = (): string | null => { try { return disk?.getItem(KEY) ?? disk?.getItem(OLD) ?? null; } catch { return null; } };
   const write = (key: string, text: string): boolean => { try { disk?.setItem(key, text); return true; } catch { return false; } };
   const revOf = (x: Obj): number => int(x.rev, 0, Number.MAX_SAFE_INTEGER - 1) ? x.rev : 0;
 

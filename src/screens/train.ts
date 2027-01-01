@@ -48,7 +48,7 @@ export const trainTab = (nav: Nav): Screen => {
     ['Вспышки', levelWords(flashLevel(nav, signsFor(done, settings.setup.signs))), { id: 'setup', mode: 'flash' }],
     ['Примеры', `${opsWords(opsFor(done, settings.setup.ops))}, без спешки`, { id: 'setup', mode: 'examples' }],
     ['Таблица', asked ? `Умножение, ${pairsWords(known)}` : 'Умножение от 2 до 9', { id: 'table' }, peek],
-    ['Задачи', far ? `Откроются после урока ${STORY_LESSON}` : done < 58 ? 'Магазин и сдача' : 'Магазин, скидки, дорога', { id: 'tasks' }, far && icon.lock],
+    ['Задачи', far ? `Откроются после урока ${STORY_LESSON}` : ['', 'Магазин и сдача', 'Магазин и скидки'][storyTopics(done).length] ?? 'Магазин, скидки, дорога', { id: 'tasks' }, far && icon.lock],
     ['Соробан', 'Свободная практика', { id: 'free' }],
   ];
   const s = el('<section class="screen tab five scrolls"><h1>Тренировка</h1><div class="cascade"></div></section>');

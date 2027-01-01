@@ -73,7 +73,8 @@ class Soroban implements AbacusView {
     for (let c = 0; c < n; c++) {
       this.inner.append(el(`<div class="rod" style="--c:${c}"></div>`));
       const set = Array.from({ length: 5 }, () => el('<div class="bead"></div>')); this.beads.push(set); this.inner.append(...set);
-      if ((n - 1 - c) % 3 === 0) beam.append(el(`<i style="--c:${c}"></i>`));
+      // в делении крупная точка отмечает единицы ответа, обычная — единицы делимого
+      const p = n - 1 - c; if (o.split ? !p || p === o.split + 1 : p % 3 === 0) beam.append(el(`<i${o.split && p ? ' class="unit-dot"' : ''} style="--c:${c}"></i>`));
     }
     this.inner.append(beam);
     for (let c = 0; c < n; c++) { const s = el(`<div class="col" style="--c:${c}"></div>`); s.addEventListener('keydown', (e) => this.key(e, c)); this.cols.push(s); this.inner.append(s); }
@@ -90,6 +91,8 @@ class Soroban implements AbacusView {
     prepareHand();
   }
 
+  /** как назвать столбик; p — место справа, с нуля */
+  private name(p: number): string | undefined { const b = this.o.split; return !b ? PLACES[p] : p === b ? 'Пустой столбик' : p < b ? `Осталось: ${PLACES[p]!.toLowerCase()}` : `Ответ: ${PLACES[p - b - 1]!.toLowerCase()}`; }
   get value(): number { return Number(this.v.join('')); }
 
   /* ---------- Размер ---------- */
@@ -133,7 +136,7 @@ class Soroban implements AbacusView {
     for (let i = 0; i < 4; i++) if (!held(i)) this.put(c, i, this.y(i, i < e), i < e, false);
     if (this.labels[c]) this.labels[c].textContent = String(d);
     this.cols[c].setAttribute('aria-valuenow', String(d));
-    this.el.setAttribute('aria-label', `Соробан, число ${num(this.value)}`);
+    const b = this.o.split, v = this.value; this.el.setAttribute('aria-label', b ? `Соробан. Ответ ${num(Math.floor(v / 10 ** (b + 1)))}, осталось ${num(v % 10 ** b)}` : `Соробан, число ${num(v)}`);
   }
   private draw(): void { for (let c = 0; c < this.v.length; c++) this.drawCol(c); }
   /** поставить косточки без перехода */
@@ -168,7 +171,7 @@ class Soroban implements AbacusView {
     /* внутри role="img" ползунки не видны программе чтения с экрана, поэтому при касаниях — группа */
     this.el.setAttribute('role', on ? 'group' : 'img');
     this.cols.forEach((s, c) => {
-      const a: Record<string, string> = { role: 'slider', tabindex: '0', 'aria-orientation': 'vertical', 'aria-valuemin': '0', 'aria-valuemax': '9', 'aria-label': PLACES[this.cols.length - 1 - c] ?? `Столбик ${c + 1}` };
+      const a: Record<string, string> = { role: 'slider', tabindex: '0', 'aria-orientation': 'vertical', 'aria-valuemin': '0', 'aria-valuemax': '9', 'aria-label': this.name(this.cols.length - 1 - c) ?? `Столбик ${c + 1}` };
       for (const k in a) if (on) s.setAttribute(k, a[k]); else s.removeAttribute(k);
     });
   }
