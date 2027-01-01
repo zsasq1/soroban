@@ -41,7 +41,8 @@
 @media (max-height:620px){
   .tbl{--cell:clamp(26px,(100dvh - var(--pt) - var(--pb) - 290px)/8,36px)}
   .tbl h1{position:absolute;left:var(--side);top:calc(var(--pt) + 8px);font-size:24px}
-  .tbl .ends{grid-template-columns:1fr 1fr;align-items:center;gap:10px}
+  .tbl .ends{grid-template-columns:auto 1fr;align-items:center;gap:8px}
+  .tbl .cap{width:auto;padding:0 18px;font-size:16px;white-space:nowrap}
   .tbl .txt{font-size:15px;line-height:1.2}
 }
 @media (min-width:640px) and (max-height:500px){
