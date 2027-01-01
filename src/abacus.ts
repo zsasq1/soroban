@@ -27,7 +27,7 @@ const way = (m: Move): number => (m.part === 'heaven' ? m.n : -m.n) > 0 ? 1 : -1
 /* ---------- Рука: одна на всю страницу ---------- */
 let hand: HandView | null = null, handJob: Promise<HandView | null> | null = null, owner: Soroban | null = null;
 const loadHand = (): Promise<HandView | null> => handJob ??= new Promise<HandView | null>((ok) => {
-  const s = document.createElement('script'); s.src = 'hand.js';
+  const s = document.createElement('script'); s.src = `hand.js?v=${document.documentElement.dataset.v ?? ''}`;
   s.onerror = () => ok(null);
   s.onload = () => { const h = window.SorobanHand?.(); if (!h) ok(null); else void h.ready.then((good) => ok(hand = good ? h : null)); };
   document.head.append(s);

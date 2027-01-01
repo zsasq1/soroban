@@ -64,6 +64,7 @@ export const meTab = (nav: Nav): Screen => {
     if (best.length) list.append(el(title('Рекорды')), el(rows(best)));
     list.append(el(title('Настройки')), el(`<div class="group plain"><button class="row" data-save><span class="grow">Сохранить копию прогресса</span>${icon.chev}</button><button class="row" data-load><span class="grow">Загрузить копию</span>${icon.chev}</button>
       <button class="row" role="switch" aria-checked="${p.settings.motion}"><span class="grow">Анимация</span><span class="sw"></span></button></div>`), status, el('<p class="tiny"><span>Кю — это ступени: чем меньше число, тем выше уровень. Здесь они внутренние, не официальные.</span><span>Модель руки: MakeHuman, CC0.</span></p>'));
+    const built = document.documentElement.dataset.built; if (built) $(list, '.tiny').append(el(`<span>Обновляется само. Версия от ${human(built, true)}.</span>`));
     [...list.children].forEach((x, i) => (x as HTMLElement).style.setProperty('--i', String(i)));
     box.replaceChildren(el(`<div class="who"><h1>${kyu ? `${kyu} кю` : 'Пока без кю'}</h1><span class="dim">${points(p.points)}</span></div>`), el(`<p class="goal dim">${goal(p.done)}</p>`), list);
   };

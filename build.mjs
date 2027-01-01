@@ -20,8 +20,15 @@ export async function make() {
     cp('public', out, { recursive: true }), cp('src/index.html', join(out, 'index.html')), writeFile(join(out, '.nojekyll'), ''),
   ]);
   const files = (await readdir(out)).filter((f) => !f.startsWith('.') && f !== 'index.html').sort(), h = createHash('sha256');
-  for (const f of [...files, 'index.html']) h.update(await readFile(join(out, f)));
-  await build({ ...common, entryPoints: ['src/sw.ts'], outfile: join(out, 'sw.js'), format: 'iife', define: { FILES: JSON.stringify(['./', ...files]), VERSION: JSON.stringify(h.digest('hex').slice(0, 10)) } });
+  // sw.ts и fill.ts тоже часть версии: правка в них должна дойти до телефонов
+  for (const f of [...files, 'index.html'].map((f) => join(out, f)).concat('src/sw.ts', 'src/fill.ts')) h.update(await readFile(f));
+  // версию знают страница, список version.json и сервис-воркер; по ней сайт понимает, что пора обновиться
+  const v = h.digest('hex').slice(0, 10), page = join(out, 'index.html'), list = ['./', ...files, 'version.json'], d = new Date(), built = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
+  await writeFile(page, (await readFile(page, 'utf8')).replace('<html lang="ru">', `<html lang="ru" data-v="${v}" data-built="${built}">`)
+    // номер версии в адресе: Safari держит файлы в памяти и к новой странице мог подставить старый скрипт
+    .replace('src="app.js"', `src="app.js?v=${v}"`).replace('href="style.css"', `href="style.css?v=${v}"`));
+  await writeFile(join(out, 'version.json'), JSON.stringify({ v, files: list }));
+  await build({ ...common, entryPoints: ['src/sw.ts'], outfile: join(out, 'sw.js'), format: 'iife', define: { FILES: JSON.stringify(list), VERSION: JSON.stringify(v) } });
   const kb = async (f) => +(gzipSync(await readFile(join(out, f))).length / 1024).toFixed(1);
   const a = await kb('app.js'), c = await kb('style.css'), hand = await kb('hand.js');
   console.log(`собрано в ${out}: код ${a} + стили ${c} = ${(a + c).toFixed(1)} КБ сжато (бюджет 80); рука отдельно ${hand} КБ`);

@@ -12,8 +12,10 @@ import { lessonsTab } from './screens/lessons.ts';
 import { lessonScreen } from './screens/lesson.ts';
 import { kyuScreen } from './screens/kyu.ts';
 import { sheetView } from './screens/sheet.ts';
+import { keepFresh } from './update.ts';
 
 const TABS: [Tab, string][] = [['today', 'Сегодня'], ['lessons', 'Уроки'], ['train', 'Тренировка'], ['me', 'Я']];
+const BACK = 'soroban-back';
 const GLIDE = 'cubic-bezier(.32,.72,0,1)';
 
 const make = (nav: Nav, r: Route): Screen => {
@@ -61,8 +63,14 @@ class App implements Nav {
     });
     const motion = () => document.documentElement.classList.toggle('calm', !store.data.settings.motion);
     motion(); store.onchange(motion);
-    this.tab('today');
+    // после обновления возвращаемся туда же, где были, и без повторного появления строк
+    const back = sessionStorage.getItem(BACK); sessionStorage.removeItem(BACK);
+    if (back) { const { tab, y } = JSON.parse(back) as { tab: Tab; y: number }; this.cur = tab; this.draw(true); this.scroller().scrollTop = y; } else this.tab('today');
   }
+
+  private scroller(): HTMLElement { return this.body.querySelector<HTMLElement>('.scroll,.scrolls') ?? this.body; }
+  idle(): boolean { return !this.full && !this.top && !this.sh && !document.querySelector('dialog[open]'); }
+  leave(): void { sessionStorage.setItem(BACK, JSON.stringify({ tab: this.cur, y: this.scroller().scrollTop })); }
 
   calm(): boolean { return !this.store.data.settings.motion || matchMedia('(prefers-reduced-motion:reduce)').matches; }
 
@@ -125,4 +133,4 @@ const app = new App($(document, '#app'), createStore());
 /* для проверок из консоли и автотестов */
 (globalThis as unknown as { soroban: App }).soroban = app;
 if (new URLSearchParams(location.search).has('fps')) void import('./fps.ts').then((m) => m.showFps());
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !new URLSearchParams(location.search).has('dev')) addEventListener('load', () => void navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !new URLSearchParams(location.search).has('dev')) addEventListener('load', () => keepFresh(app));
