@@ -16,13 +16,6 @@ export const icon = {
   lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.500V8a1.500 1.500 0 0 1 1.500-1.500Zm1.800 0h5.400V5a2.700 2.700 0 0 0-5.400 0Z"/></svg>',
 };
 
-/** Столбик соробана вместо значка вкладки */
-export const mini = (v: number): string => {
-  let s = `<span class="mini" aria-hidden="true"><b></b><i class="${v >= 5 ? 'on' : ''}" style="top:${v >= 5 ? 5 : 0}px"></i>`;
-  for (let k = 0; k < 4; k++) { const on = k < v % 5; s += `<i class="${on ? 'on' : ''}" style="top:${(12.6 + (k + (on ? 0 : 1)) * 4.2).toFixed(1)}px;height:3.4px"></i>`; }
-  return s + '</span>';
-};
-
 /** Верхняя строка внутреннего экрана. data-close и data-sheet обрабатывает app.ts */
 export const topBar = ({ progress, sheet, close = true }: { progress?: number; sheet?: boolean; close?: boolean } = {}): string =>
   `<div class="top">${sheet ? '<button class="round" data-sheet aria-label="Формулы"><span class="menu"><i></i><i></i><i></i></span></button>' : '<span style="width:10px"></span>'}` +
