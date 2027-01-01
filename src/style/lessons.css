@@ -80,7 +80,7 @@
 
 /* ---------- Новый кю ---------- */
 .kyu>.mid{min-height:0}
-.kyu .say{min-height:196px;margin-top:12px}
+.kyu .say{min-height:196px;margin:12px 0 18px}
 .kyu .say .huge{font-size:60px;font-weight:700;letter-spacing:-.04em;line-height:1.1;margin-bottom:8px}
 .kyu .say .dim{font-size:15px;margin-top:12px}
 .rise{animation:reveal 420ms var(--out) backwards}
