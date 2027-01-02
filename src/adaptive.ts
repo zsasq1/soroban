@@ -13,8 +13,14 @@ const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.m
 const faster = (ms: number): number => Math.max(FASTEST, ms - (ms > 1200 ? 200 : ms > 500 ? 100 : 50));
 const slower = (ms: number): number => Math.min(SLOWEST, ms + (ms >= 1200 ? 200 : ms >= 500 ? 100 : 50));
 
+/** с чего начинаются числа на разряд длиннее: медленно и коротко, дальше подстроится */
+const WIDER = { ms: 3000, count: 3 };
+/** двузначные в уме проходят в уроке 27: после него серии только из однозначных не бывает */
+export const flashLeast = (done: number): number => done < 27 ? 1 : 2;
+
 /** стартовый уровень вспышек, когда сдано done уроков */
 export const firstFlash = (done: number): FlashLevel => {
+  if (flashLeast(done) > 1) return { ...WIDER, digits: flashLeast(done), ups: 0, fails: 0 };
   const part = clamp(done / 24, 0, 1);
   return { ms: 2400 - 200 * Math.floor(part * 3), count: 3 + Math.floor(part * 2), digits: 1, ups: 0, fails: 0 };
 };
@@ -26,22 +32,32 @@ export const nextFlashAt = (l: FlashLevel, ok: boolean, done: number): FlashLeve
   if (!ok) {
     const fails = l.fails + 1, count = Math.max(SHORTEST, l.count - 1);
     // длинные числа не идут даже медленно: вернуться к числам покороче
-    if (fails > 2 && l.digits > 1 && l.ms >= 2400) return { ms: 1000, count: Math.max(5, count), digits: l.digits - 1, ups: l.ups, fails: 0 };
+    if (fails > 2 && l.digits > flashLeast(done) && l.ms >= 2400) return { ms: 1600, count: Math.max(5, count), digits: l.digits - 1, ups: l.ups, fails: 0 };
     return { ...l, ms: fails > 1 ? slower(slower(l.ms)) : slower(l.ms), count, fails };
   }
   const up = { ...l, ups: l.ups + 1, fails: 0 };
-  // уже быстро и длинно: числа на разряд больше, зато снова медленнее и короче
-  if (l.digits < flashDigits(done) && l.ms <= 500 && l.count >= 12) return { ...up, ms: 1600, count: 5, digits: l.digits + 1 };
+  // такие числа уже идут уверенно, а длиннее пройдены: числа на разряд больше, зато снова медленнее и короче
+  if (l.digits < flashDigits(done) && l.ms <= 1600 && l.count >= 8) return { ...up, ...WIDER, digits: l.digits + 1 };
   return l.ups % 2 === 0 && l.ms > FASTEST ? { ...up, ms: faster(l.ms) } : { ...up, count: l.count + 1 };
 };
 
 /** то же без оглядки на уроки: числа могут вырасти до четырёхзначных */
 export const nextFlash = (l: FlashLevel, ok: boolean): FlashLevel => nextFlashAt(l, ok, LESSONS.length);
 
-/** серия чисел для вспышек на пройденных приёмах, ровно l.count чисел */
+/** Уровень для выбранных знаков. С такими знаками ещё не играли — начинаем не с нуля, а с достигнутого на других: к плюсам добавился минус, поэтому числа видны в полтора раза дольше.
+ *  Записанный до урока 27 уровень с однозначными уступает новому начальному */
+export const flashNow = (flash: Progress['flash'], signs: SignChoice, done: number): FlashLevel => {
+  const first = firstFlash(done), fit = (l: FlashLevel | null): l is FlashLevel => !!l && l.digits >= flashLeast(done) && l.digits <= flashDigits(done), own = flash[signs], other = flash[signs === '+' ? '±' : '+'];
+  if (fit(own)) return own;
+  if (own || !fit(other)) return first;
+  const ms = signs === '+' ? other.ms : Math.round(other.ms * 1.5 / 50) * 50;
+  return { ms: Math.min(first.ms, ms), count: Math.max(first.count, other.count), digits: other.digits, ups: 0, fails: 0 };
+};
+
+/** серия чисел для вспышек на пройденных приёмах: ровно l.count чисел, все одной длины, как и обещает подпись */
 export const flashProblem = (l: FlashLevel, done: number, signs: SignChoice, rnd: Rnd = Math.random): Problem => {
   const hi = clamp(l.digits, 1, flashDigits(done)), count = Math.max(1, Math.round(l.count));
-  const spec = { allowed: trainSpec(done, signs).allowed, digits: [Math.max(1, hi - 1), hi] as const, terms: [count, count] as const };
+  const spec = { allowed: trainSpec(done, signs).allowed, digits: [hi, hi] as const, terms: [count, count] as const };
   // пока переносы не пройдены, длинной цепочки из одних плюсов не бывает: сумма упирается в 9
   return findProblem({ ...spec, signs }, rnd) ?? makeProblem({ ...spec, signs: '±' }, rnd);
 };

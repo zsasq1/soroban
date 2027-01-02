@@ -317,6 +317,8 @@ export const LESSON_TASKS = Object.keys(MAKE).map(Number);
 /** Темы для «Примеров»: какие уроки какое действие тренируют */
 const TOPICS: Record<string, readonly number[]> = { '*': [31, 32, 33, 34, 40, 41, 43, 44, 45, 46, 47, 48, 51], '/': [35, 36, 37, 38, 39, 40, 42, 49, 50], '%': [52, 53, 54, 55, 56] };
 export const topicsOf = (op: string, done: number): number[] => (TOPICS[op] ?? []).filter((n) => n <= done);
+/** действия второй части, у которых уже сдан хотя бы один урок */
+export const opsLearned = (done: number): string[] => Object.keys(TOPICS).filter((op) => topicsOf(op, done).length);
 /** Задание на действие: чаще свежие темы, каждое третье — на слабую. Пока уроков нет, берём таблицу */
 export const opTask = (op: string, done: number, weak: readonly number[], rnd: Rnd = Math.random, avoid: readonly Problem[] = []): Problem => {
   const all = topicsOf(op, done), bad = all.filter((n) => weak.includes(n));

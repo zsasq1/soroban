@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Answer, FlashLevel, Progress, RuleId, RuleStat, SignChoice } from '../src/types.ts';
 import { rulesAfter } from '../src/course.ts';
 import { problem } from '../src/engine.ts';
-import { advice, firstFlash, flashProblem, nextFlash, nextFlashAt, tableAdvice, tableCount, tableLevel, tableSet, warmupSet, weakSpots, weakTopics } from '../src/adaptive.ts';
+import { advice, firstFlash, flashLeast, flashNow, flashProblem, nextFlash, nextFlashAt, tableAdvice, tableCount, tableLevel, tableSet, warmupSet, weakSpots, weakTopics } from '../src/adaptive.ts';
 import { PAIRS, keyOf, makeTask, opTask, pairOf, storyTask, storyTopics, tableTask, topicsOf } from '../src/tasks.ts';
 
 const seeded = (s: number) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -15,7 +15,8 @@ const progress = (done: number, rules: Progress['rules'] = {}): Progress => ({
 });
 
 test('старт вспышек', () => {
-  for (let d = 0; d <= 30; d++) {
+  for (let d = 27; d <= 60; d++) assert.deepEqual(firstFlash(d), level({ ms: 3000, count: 3, digits: 2 }), 'после «Двузначных в уме» серии двузначные');
+  for (let d = 0; d < 27; d++) {
     const l = firstFlash(d);
     assert.ok(l.ms >= 1800 && l.ms <= 2500 && l.count >= 3 && l.count <= 5 && l.digits === 1 && !l.ups && !l.fails);
     if (d) assert.ok(l.ms <= firstFlash(d - 1).ms && l.count >= firstFlash(d - 1).count);
@@ -23,7 +24,7 @@ test('старт вспышек', () => {
 });
 
 test('скорость и длина растут по очереди, у скорости есть граница, у длины нет', () => {
-  let l = level();
+  let l = level({ digits: 4 });
   const turns: string[] = [];
   for (let i = 0; i < 10; i++) { const n = nextFlash(l, true); turns.push(n.ms < l.ms && n.count === l.count ? 'скорость' : n.ms === l.ms && n.count === l.count + 1 ? 'длина' : '?'); l = n; }
   assert.deepEqual(turns, Array.from({ length: 10 }, (_, i) => (i % 2 ? 'длина' : 'скорость')));
@@ -35,30 +36,50 @@ test('скорость и длина растут по очереди, у ско
   assert.ok(l.count > 300);
 });
 
-test('цифр в числе больше, только когда уже быстро, длинно и пройдено', () => {
+test('уровень вспышек не отстаёт от уроков', () => {
+  const plus = level({ ms: 1200, count: 5, ups: 9, fails: 1 }), none = { '+': null, '±': null };
+  assert.deepEqual(flashNow(none, '±', 3), firstFlash(3));
+  assert.deepEqual(flashNow({ '+': plus, '±': null }, '+', 3), plus);
+  assert.deepEqual(flashNow({ '+': plus, '±': null }, '±', 5), level({ ms: 1800, count: 5 }), 'минус добавился — скорость мягче, но не с начала');
+  assert.deepEqual(flashNow({ '+': null, '±': plus }, '+', 5), level({ ms: 1200, count: 5 }));
+  assert.deepEqual(flashNow({ '+': level({ ms: 4000, count: 2 }), '±': null }, '±', 5), firstFlash(5), 'не медленнее обычного начала');
+  assert.deepEqual(flashNow({ '+': plus, '±': level({ ms: 3800, count: 2 }) }, '±', 20), level({ ms: 3800, count: 2 }), 'свой уровень важнее');
+  for (const done of [27, 30, 60]) for (const s of ['+', '±'] as const) {
+    assert.equal(flashNow({ '+': plus, '±': plus }, s, done).digits, 2, 'уровень с однозначными записан до урока 27');
+    let low = firstFlash(done); for (let i = 0; i < 60; i++) { low = nextFlashAt(low, false, done); assert.ok(low.digits >= flashLeast(done)); }
+    assert.ok(low.ms === 4000 && low.count === 2);
+  }
+  const wide = level({ ms: 2000, count: 6, digits: 3 }); assert.deepEqual(flashNow({ '+': wide, '±': null }, '+', 30), wide);
+  assert.deepEqual(flashNow({ '+': wide, '±': null }, '±', 30), level({ ms: 3000, count: 6, digits: 3 }));
+});
+
+test('цифр в числе больше, только когда такие уже идут уверенно, а длиннее пройдены', () => {
   let l = level(), before = l;
   while (l.digits === 1) { before = l; l = nextFlash(l, true); }
-  assert.ok(before.ms <= 500 && before.count >= 12 && l.digits === 2 && l.ms > before.ms && l.count < before.count);
+  assert.ok(before.ms <= 1600 && before.count >= 8 && l.digits === 2 && l.ms > before.ms && l.count < before.count);
   for (const [done, top] of [[0, 1], [23, 1], [24, 2], [28, 2], [29, 3], [30, 4]] as const) {
     l = firstFlash(done);
-    for (let i = 0; i < 300; i++) l = nextFlashAt(l, true, done);
+    for (let i = 0; i < 40; i++) l = nextFlashAt(l, true, done);
     assert.equal(l.digits, top, `done ${done}`);
   }
 });
 
 test('после ошибок легче, одна случайная почти не отбрасывает', () => {
-  const l = level({ ms: 1000, count: 9, ups: 11 }), one = nextFlash(l, false), two = nextFlash(one, false);
+  const l = level({ ms: 1000, count: 9, ups: 11 }), one = nextFlashAt(l, false, 20), two = nextFlashAt(one, false, 20);
   assert.deepEqual(one, { ms: 1100, count: 8, digits: 1, ups: 11, fails: 1 });
   assert.ok(two.ms > one.ms && two.count < one.count && two.fails === 2);
   let back = one;
-  for (let i = 0; i < 2; i++) back = nextFlash(back, true);
+  for (let i = 0; i < 2; i++) back = nextFlashAt(back, true, 20);
   assert.ok(back.ms === l.ms && back.count === l.count && back.fails === 0, 'двух верных хватает, чтобы вернуться');
   let low = l;
-  for (let i = 0; i < 50; i++) low = nextFlash(low, false);
+  for (let i = 0; i < 50; i++) low = nextFlashAt(low, false, 20);
   assert.ok(low.ms === 4000 && low.count === 2);
   low = level({ digits: 3, ms: 1600, count: 5 });
   for (let i = 0; i < 50; i++) low = nextFlash(low, false);
-  assert.equal(low.digits, 1);
+  assert.equal(low.digits, 2);
+  low = level({ digits: 2, ms: 3000, count: 3 });
+  for (let i = 0; i < 50; i++) low = nextFlashAt(low, false, 25);
+  assert.equal(low.digits, 1, 'до урока 27 можно вернуться к однозначным');
 });
 
 test('уровень сам находит посильную сложность', () => {
@@ -85,7 +106,7 @@ test('серии вспышек: ровно count чисел на пройден
     const name = `done ${done} ${signs} ${count}×${digits}: ${p.terms.join(' ')}`, known = rulesAfter(Math.max(5, done));
     assert.equal(p.terms.length, count, name);
     assert.ok(p.rules.every((r) => known.includes(r)), name);
-    assert.ok(p.terms.every((x) => String(Math.abs(x)).length <= Math.min(digits, done < 24 ? 1 : done < 29 ? 2 : done < 30 ? 3 : 4)), name);
+    assert.ok(p.terms.every((x) => String(Math.abs(x)).length === Math.min(digits, done < 24 ? 1 : done < 29 ? 2 : done < 30 ? 3 : 4)), name);
     let sum = 0;
     for (const x of p.terms) { sum += x; assert.ok(sum >= 0 && sum <= 99999, name); }
     // минус при выборе «только +» — лишь там, где одни плюсы невозможны

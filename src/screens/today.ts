@@ -1,12 +1,12 @@
 /* «Сегодня»: список дня и приглашение поставить сайт на экран «Домой» */
-import type { Nav, Progress, Route, Screen } from '../types.ts';
+import type { FlashLevel, Nav, Progress, Route, Screen } from '../types.ts';
 import { $, el, icon, num, plural } from '../ui.ts';
 import { LESSONS, PART1, lesson } from '../course.ts';
-import { firstFlash, tableCount } from '../adaptive.ts';
+import { tableCount } from '../adaptive.ts';
 import { shift, type Saved } from '../store.ts';
 import { PAIRS } from '../tasks.ts';
 import { seen } from '../unlock.ts';
-import { opsAfter, pairsWords, tempo } from './train.ts';
+import { countWords, flashNext, opsAfter, pairsWords, tempo } from './train.ts';
 
 const FLASH: Route = { id: 'setup', mode: 'flash' }, MIXED: Route = { id: 'examples', amount: 20, ops: opsAfter(LESSONS.length) };
 /** отметки дня, которые человек ещё не видел, рисуются на глазах */
@@ -19,7 +19,7 @@ const card = (i: number, id: string, top: string, title: string, eq: string): st
 const turn = (was: number | null, n: number, say: (n: number) => string): string => was === null || was >= n || (was && say(was) === say(n)) ? say(n) : `<span class="roll">${was ? `<i aria-hidden="true">${say(was)}</i>` : ''}<span>${say(n)}</span></span>`;
 
 /** Что показать и куда ведёт «Продолжить» */
-const plan = (p: Readonly<Saved>, today: string): { html: string; go: Record<string, Route>; next: string | null } => {
+const plan = (p: Readonly<Saved>, today: string, f: FlashLevel): { html: string; go: Record<string, Route>; next: string | null } => {
   marks = new Set();
   const go: Record<string, Route> = {}, all = p.done >= LESSONS.length, learned = p.lessonDay === today, trained = p.trainDay === today;
   let html = '', i = 0, next: string | null = null;
@@ -38,7 +38,7 @@ const plan = (p: Readonly<Saved>, today: string): { html: string; go: Record<str
   else if ((p.done >= PART1 || asked) && !(known === PAIRS.length && fresh)) html += todo(i++, add('table', { id: 'table' }), 'Таблица умножения', !asked ? 'проверка' : gaps ? `${gaps} ${plural(gaps, 'пробел', 'пробела', 'пробелов')}` : pairsWords(known));
   if (trained) html += done(i++, 'Тренировка', '');
   else if (all) html += card(i++, add('train', MIXED), `Все ${LESSONS.length} уроков пройдены`, 'Смешанная тренировка', '20 разных примеров');
-  else if (learned) { const f = p.flash[p.settings.setup.signs] ?? firstFlash(p.done); html += card(i++, add('train', FLASH), 'Тренировка', 'Вспышки', `${f.count} ${plural(f.count, 'число', 'числа', 'чисел')} по ${tempo(f.ms)} с`); }
+  else if (learned) html += card(i++, add('train', FLASH), 'Тренировка', 'Вспышки', `${countWords(f.count, f.digits)} по ${tempo(f.ms)}\u00A0с`);
   else html += todo(i++, add('train', FLASH), 'Тренировка', 'Вспышки');
   // начатый урок важнее разминки: «Продолжить» ведёт к нему
   if (started && go.lesson) next = 'lesson';
@@ -67,7 +67,7 @@ export const todayTab = (nav: Nav): Screen => {
   const draw = (first: boolean): void => {
     const p = store.data as Readonly<Saved>;
     if (phoneSafari() && !p.settings.installSeen && fresh(p)) { s.innerHTML = install(adding); return; }
-    const d = plan(p, store.today()), n = store.streak(), was = seen.streak; go = d.go; seen.day = marks; seen.streak = n;
+    const d = plan(p, store.today(), flashNext(nav)), n = store.streak(), was = seen.streak; go = d.go; seen.day = marks; seen.streak = n;
     s.innerHTML = `<h1>Сегодня</h1><div class="day${first ? ' cascade' : ''}">${d.html}</div><div class="foot">
       <div class="streak">${n ? `<b>${turn(was, n, num)}</b><span>${turn(was, n, (x) => plural(x, 'день', 'дня', 'дней'))} подряд</span>` : '<span class="dim">Серия начнётся с любого подхода.</span>'}</div>
       <button class="cap${d.next ? '' : ' quiet'}" data-do="${d.next ?? 'more'}">${fresh(p) ? 'Начать' : 'Продолжить'}</button></div>`;

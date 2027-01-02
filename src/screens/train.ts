@@ -1,7 +1,7 @@
 /* Вкладка «Тренировка», экран перед стартом и свободный соробан */
 import type { Amount, FlashLevel, Nav, Ops, Route, Screen, SignChoice, Tongue } from '../types.ts';
 import { createAbacus } from '../abacus.ts';
-import { firstFlash, tableCount, tableLevel } from '../adaptive.ts';
+import { flashNow, tableCount, tableLevel } from '../adaptive.ts';
 import { digitsAfter } from '../generator.ts';
 import { PAIRS, pairOf, storyTopics, topicsOf } from '../tasks.ts';
 import { canHear, getPack, packLeft } from '../ear.ts';
@@ -16,9 +16,11 @@ export const SEC = { is: ['секунда', 'секунды', 'секунд'], b
 export const secWords = (ms: number, forms: Forms = SEC.is): string => { const s = tempo(ms); return `${s}\u00A0${s.includes(',') ? 'секунды' : plural(+s, ...forms)}`; };
 /** sec() округляет до десятых, а у быстрых вспышек бывает 0,25 и 0,35 */
 export const tempo = (ms: number): string => ms < 1000 && ms % 100 ? (ms / 1000).toFixed(2).replace('.', ',') : sec(ms);
-export const countWords = (n: number): string => `${n}\u00A0${plural(n, 'число', 'числа', 'чисел')}`;
+const LONG = ['', '', 'двузначн', 'трёхзначн', 'четырёхзначн'];
+/** «5 чисел», «5 двузначных» */
+export const countWords = (n: number, digits = 1): string => `${n}\u00A0${digits > 1 ? LONG[digits] + plural(n, 'ое', 'ых', 'ых') : plural(n, 'число', 'числа', 'чисел')}`;
 /** «5 чисел, по 1,8 секунды» */
-export const levelWords = (l: FlashLevel): string => `${countWords(l.count)}, по\u00A0${secWords(l.ms, SEC.per)}`;
+export const levelWords = (l: FlashLevel): string => `${countWords(l.count, l.digits)}, по\u00A0${secWords(l.ms, SEC.per)}`;
 
 /** вычитание проходят в уроке 5: до него примеры только на сложение, что бы ни было выбрано */
 const MINUS_LESSON = 5;
@@ -26,9 +28,11 @@ export const signsFor = (done: number, signs: SignChoice): SignChoice => done < 
 /** Сколько чисел складывается из одних плюсов: до «друзей 10» (урок 12) сумма упирается в 9, до переноса дальше (урок 25) — в 99. Дальше растёт только скорость */
 export const flashTop = (done: number, signs: SignChoice): number => signs === '±' || done >= 25 ? Infinity : done < 12 ? 5 : 30;
 export const flashLevel = (nav: Nav, signs: SignChoice): FlashLevel => {
-  const { flash, done } = nav.store.data, l = flash[signs] ?? firstFlash(done);
+  const { flash, done } = nav.store.data, l = flashNow(flash, signs, done);
   return { ...l, count: Math.min(l.count, flashTop(done, signs)) };
 };
+/** уровень, с которого начнутся вспышки прямо сейчас */
+export const flashNext = (nav: Nav): FlashLevel => { const { done, settings } = nav.store.data; return flashLevel(nav, signsFor(done, settings.setup.signs)); };
 
 /** Проценты открывает урок 52, остальные действия есть всегда: без уроков умножение и деление берут числа из таблицы */
 const PERCENT = 52;
@@ -49,7 +53,7 @@ export const trainTab = (nav: Nav): Screen => {
   const peek = `<span class="peek" aria-hidden="true">${TABLE.flatMap((a) => TABLE.map((b) => `<i class="k${tableLevel(table[pairOf(a, b)])}"></i>`)).join('')}</span>`, far = !storyTopics(done).length, opens = !far && !seen.tasks && !nav.calm();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const rows: [string, string, Route, (string | false)?][] = [
-    ['Вспышки', levelWords(flashLevel(nav, signsFor(done, settings.setup.signs))), { id: 'setup', mode: 'flash' }],
+    ['Вспышки', levelWords(flashNext(nav)), { id: 'setup', mode: 'flash' }],
     ['Примеры', `${opsWords(opsFor(done, settings.setup.ops))}, без спешки`, { id: 'setup', mode: 'examples' }],
     ['Образы', cap(lookWords(lookLevel(nav))), { id: 'setup', mode: 'look' }],
     ['Таблица', asked ? `Умножение, ${pairsWords(known)}` : 'Умножение от 2 до\u00A09', { id: 'table' }, peek],

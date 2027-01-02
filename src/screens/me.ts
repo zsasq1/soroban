@@ -5,7 +5,7 @@ import { BLOCKS, LESSONS, PART1, lesson, levelName } from '../course.ts';
 import { tableCount, weakSpots, weakTopics } from '../adaptive.ts';
 import { MAX_FILE, TOO_BIG, readCopy, shift, weekday, type Day, type Saved } from '../store.ts';
 import { sawAll } from '../unlock.ts';
-import { pairsWords, tempo } from './train.ts';
+import { countWords, pairsWords, tempo } from './train.ts';
 
 const WEEK = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 const human = (date: string, year = false): string => new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) }).format(new Date(date)).replace(' г.', '');
@@ -46,10 +46,13 @@ const graph = (g: Graph, days: readonly Day[], today: string): HTMLElement => {
 const rows = (list: [string, string][]): string => `<div class="group plain">${list.map(([a, b]) => `<div class="row"><span class="grow">${a}</span><span class="dim">${b}</span></div>`).join('')}</div>`;
 const title = (t: string): string => `<h3><span style="display:block">${t}</span></h3>`;
 const records = (r: Saved['records']): [string, string][] => [
-  /* длина цепочки растёт без предела, поэтому только три самые длинные */
-  ...Object.keys(r.flash).map(Number).sort((a, b) => a - b).slice(-3).map((n): [string, string] => [`Вспышки, ${n} ${plural(n, 'число', 'числа', 'чисел')}`, `${tempo(r.flash[n]!)} с`]),
-  // x — подходы, где есть умножение, деление или проценты
-  ...['', 'x'].flatMap((x) => ['10', '20', '50', 'time'].filter((k) => r.examples[k + x]).map((k): [string, string] => [`${x ? 'Умножение и деление' : 'Примеры'}, ${k === 'time' ? 'на время' : `${k} подряд`}`, `${sec(r.examples[k + x]!)} с`])),
+  /* длина цепочки растёт без предела, поэтому только три самые трудные: сначала по разрядам, потом по длине. «5:2» — пять двузначных */
+  ...Object.keys(r.flash).map((k) => [k, ...k.split(':').map(Number)] as [string, number, number?]).sort(([, a, x = 1], [, b, y = 1]) => x - y || a - b).slice(-3).map(([k, n, digits]): [string, string] => [`Вспышки, ${countWords(n, digits)}`, `${tempo(r.flash[k]!)} с`]),
+  // x — подходы, где есть умножение, деление или проценты. «10x:35» — на заданиях, какими они стали после урока 35; показываем самые трудные
+  ...['', 'x'].flatMap((x) => ['10', '20', '50', 'time'].flatMap((k): [string, string][] => {
+    const [from, ms] = Object.entries(r.examples).filter(([id]) => id.split(':')[0] === k + x).map(([id, v]) => [+(id.split(':')[1] ?? 0), v!] as const).sort((a, b) => b[0] - a[0])[0] ?? [0, 0];
+    return ms ? [[`${x ? 'Умножение и деление' : 'Примеры'}, ${k === 'time' ? 'на время' : `${k} подряд`}${from ? `<small>после урока ${from}</small>` : ''}`, `${sec(ms)} с`]] : [];
+  })),
   ...(r.streak ? [['Серия', `${num(r.streak)} ${plural(r.streak, 'день', 'дня', 'дней')}`] as [string, string]] : []),
 ];
 

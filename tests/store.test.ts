@@ -120,6 +120,30 @@ test('рекорды вспышек: самый быстрый показ для
   assert.deepEqual([go(1800, 5), go(1600, 5), go(1400, 6), go(1700, 5)], [null, 'На 0,2 секунды быстрее прошлого рекорда.', null, null]);
   assert.deepEqual(s.data.records.flash, { 5: 1600, 6: 1400 });
   assert.equal(s.finish(session({ mode: 'flash', bestFlash: null })).record, null);
+  const two = (ms: number) => s.finish(session({ mode: 'flash', bestFlash: { ms, count: 5, digits: 2, ups: 0, fails: 0 } })).record;
+  assert.deepEqual([two(3000), two(2800)], [null, 'На 0,2 секунды быстрее прошлого рекорда.'], 'у двузначных свои рекорды');
+  assert.deepEqual(s.data.records.flash, { 5: 1600, 6: 1400, '5:2': 2800 }); assert.deepEqual(readCopy(s.exportText()), { data: s.data, date: '2027-01-04' });
+});
+
+test('время сравнивается только с такими же примерами', () => {
+  const s = createStore(null, noon('2027-01-04')), go = (ms: number, more: Partial<SessionResult> = {}) => { const r = s.finish(session({ answers: set(10, 10, ms), ops: '+-', ...more })); return [r.prevAvgMs, r.record !== null]; }, to = (n: number) => { while (s.data.done < n) s.passLesson(s.data.done + 1); };
+  to(5); assert.deepEqual([go(2000), go(1800)], [[null, false], [2000, true]]);
+  to(6); assert.deepEqual([go(7000), go(6000)], [[null, false], [7000, true]], 'появились двузначные');
+  to(7); assert.deepEqual(go(5000), [6000, true], 'числа те же — сравниваем дальше');
+  to(30); go(20000); assert.deepEqual([go(9000, { ops: '*' }), go(8000, { ops: '*' })], [[null, false], [9000, true]]);
+  to(31); assert.deepEqual(go(19000), [20000, true]); assert.deepEqual(go(15000, { ops: '*' }), [null, false], 'умножение вышло за таблицу');
+  assert.deepEqual(s.data.records.examples, { '10:4': 1800, '10:6': 5000, '10:30': 19000, '10x': 8000, '10x:31': 15000 });
+  assert.deepEqual(go(3000, { mode: 'warmup' }), [null, false]); assert.deepEqual(go(2500, { mode: 'warmup' }), [3000, false]);
+  assert.deepEqual(readCopy(s.exportText()), { data: s.data, date: '2027-01-04' });
+});
+
+test('пройденные действия сами входят в «Примеры», но суженный выбор не меняется', () => {
+  const run = (ops: string) => { const s = createStore(null, noon('2027-01-04')), at: string[] = []; s.setSettings({ setup: { ...s.data.settings.setup, ops } }); for (let n = 1; n <= 60; n++) { s.passLesson(n); if (at.at(-1) !== s.data.settings.setup.ops) at.push(s.data.settings.setup.ops); } return at; };
+  assert.deepEqual(run('+-'), ['+-', '+-*', '+-*/', '+-*/%']); assert.deepEqual(run('+-*'), ['+-*', '+-*/', '+-*/%']);
+  for (const ops of ['+', '-', '*', '+*']) assert.deepEqual(run(ops), [ops]);
+  const s = createStore(null, noon('2027-01-04')); for (let n = 1; n <= 31; n++) s.passLesson(n);
+  s.setSettings({ setup: { ...s.data.settings.setup, ops: '+-' } }); s.passLesson(31); assert.equal(s.data.settings.setup.ops, '+-', 'повтор сданного урока ничего не меняет');
+  for (let n = 32; n <= 35; n++) s.passLesson(n); assert.equal(s.data.settings.setup.ops, '+-', 'умножение убрали — деление не навязываем');
 });
 
 test('уроки: только по порядку, черновик чистится, кю — когда блок закрыт впервые', () => {

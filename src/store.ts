@@ -2,7 +2,7 @@
 import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, LookLevel, Mode, Ops, Progress, RuleStat, SessionReport, SessionResult, SignChoice, Store, Tongue } from './types.ts';
 import { LESSONS, kyuAfter } from './course.ts';
 import { advice, lookAdvice, tableAdvice } from './adaptive.ts';
-import { pairOf } from './tasks.ts';
+import { opsLearned, pairOf } from './tasks.ts';
 import { plural, sec } from './ui.ts';
 
 /** Ключ сменился вместе со второй частью: прежняя версия сайта, оставшаяся в соседней вкладке, не понимает уроков после 30-го и стёрла бы прогресс.
@@ -100,8 +100,8 @@ const check = (x: Obj): { data: Saved; bad: string[] } => {
   // образов нет в прогрессе, записанном до них
   if (x.look !== undefined && x.look !== null) { const l = obj(x.look); need('образы', !!l && within(l.ms, 1, MAX_MS) && int(l.digits, 1, 4) && int(l.ups, 0, BIG) && int(l.fails, 0, BIG), () => { const { digits, ms, ups, fails } = l as unknown as LookLevel; p.look = { digits, ms, ups, fails }; }); }
   const rec = obj(x.records) ?? {}, time = (y: unknown): boolean => within(y, 1, LONG);
-  dict('рекорды', rec.flash, /^[1-9]\d{0,2}$/, time, (k, y) => p.records.flash[k] = y);
-  dict('рекорды', rec.examples, /^(10|20|50|time)x?$/, time, (k, y) => p.records.examples[k] = y);
+  dict('рекорды', rec.flash, /^[1-9]\d{0,2}(:[2-4])?$/, time, (k, y) => p.records.flash[k] = y);
+  dict('рекорды', rec.examples, /^(10|20|50|time)x?(:\d\d?)?$/, time, (k, y) => p.records.examples[k] = y);
   need('рекорды', int(rec.streak, 0, BIG), () => p.records.streak = rec.streak as number);
   dict('прошлые подходы', x.lastAvg, AVG, (y) => within(y, 0, LONG), (k, y) => p.lastAvg[k] = y);
   for (const k of ['warmupDay', 'trainDay', 'tableDay', 'lessonDay'] as const) if (x[k] !== null && x[k] !== undefined) need('дни', isDate(x[k]), () => p[k] = x[k] as string);
@@ -216,8 +216,8 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
 
   const record = (r: SessionResult, ok: number, avg: number): string | null => {
     let book: Record<string, number> | null = null, key = '', ms = 0;
-    if (r.mode === 'examples' && r.answers.length >= 10 && ok / r.answers.length >= 0.9) { book = data.records.examples; key = r.amount + (/[*/%]/.test(r.ops ?? '') ? 'x' : ''); ms = avg; }
-    if (r.mode === 'flash' && r.bestFlash) { book = data.records.flash; key = String(r.bestFlash.count); ms = r.bestFlash.ms; }
+    if (r.mode === 'examples' && r.answers.length >= 10 && ok / r.answers.length >= 0.9) { book = data.records.examples; key = r.amount + (/[*/%]/.test(r.ops ?? '') ? 'x' : '') + tail(stageOf(r, data.done)); ms = avg; }
+    if (r.mode === 'flash' && r.bestFlash) { book = data.records.flash; key = r.bestFlash.count + tail(r.bestFlash.digits > 1 ? r.bestFlash.digits : 0); ms = r.bestFlash.ms; }
     if (!book || ms <= 0) return null;
     const was = book[key]; if (was !== undefined && ms >= was) return null;
     book[key] = ms; return was === undefined ? null : faster(was - ms);
@@ -233,6 +233,9 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
         if (data.draft?.n === n) data.draft = null;
         if (n <= data.done) return;
         const was = kyuAfter(data.done); data.done = n; data.lessonDay = today();
+        // новое действие само входит в «Примеры», если до этого были выбраны все пройденные
+        const { setup } = data.settings, had = opsLearned(n - 1), add = opsLearned(n).filter((o) => !had.includes(o));
+        if (add.length && ['+', '-', ...had].every((o) => setup.ops.includes(o))) data.settings = { ...data.settings, setup: { ...setup, ops: [...'+-*/%'].filter((o) => setup.ops.includes(o) || add.includes(o)).join('') } };
         const is = kyuAfter(n); if (is !== was) kyu = is;
       });
       return kyu;
@@ -248,7 +251,7 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
       const avgMs = Math.round(r.answers.reduce((s, a) => s + capped(a), 0) / all);
       let report = {} as SessionReport;
       change(() => {
-        const key = avgKey(r.mode, r.amount, r.ops === undefined ? r.signs : r.ops === '+-' ? '±' : r.ops, r.lesson), prevAvgMs = data.lastAvg[key] ?? null;
+        const key = avgKey(r.mode, r.amount, r.ops === undefined ? r.signs : r.ops === '+-' ? '±' : r.ops, r.lesson ?? stageOf(r, data.done)), prevAvgMs = data.lastAvg[key] ?? null;
         for (const a of r.answers) note(a, r.mode !== 'flash' && a.problem.terms.length > 1);
         addDay(r, ok);
         const points = r.answers.reduce((s, a) => s + price(a), 0) + (r.mode === 'lesson' && ok / all >= PASS ? 50 : 0);
@@ -266,5 +269,13 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
     onchange(f) { subs.add(f); return () => { subs.delete(f); }; },
   };
 };
-/** У зачётов ещё и номер урока: сравнивать первый урок с двадцатым бессмысленно */
-const avgKey = (mode: Mode, amount: Amount, signs: SignChoice | Ops, lesson?: number): string => `${mode}:${amount}:${signs}${lesson ? `:${lesson}` : ''}`;
+const tail = (n: number): string => n ? `:${n}` : '';
+/** После этих уроков задания заметно труднее: длиннее числа и цепочки, новые действия, новые задачи */
+const PLAIN = [4, 6, 12, 15, 24, 26, 27, 29, 30], HARD = [31, 35, 40, 46, 52], STORY = [32, 33, 57, 58, 59, 60];
+/** С какого урока задания такие, как сейчас. Время сравниваем только внутри одного отрезка: двузначные после однозначных всегда дольше */
+const stageOf = ({ mode, ops = '+-*' }: SessionResult, done: number): number => {
+  const list = mode === 'tasks' ? STORY : mode === 'examples' || mode === 'warmup' ? [...(/[+-]/.test(ops) ? PLAIN : []), ...(/[*/%]/.test(ops) ? HARD : [])] : [];
+  return Math.max(0, ...list.filter((n) => n <= done));
+};
+/** У зачётов в конце номер урока, у остальных — отрезок курса */
+const avgKey = (mode: Mode, amount: Amount, signs: SignChoice | Ops, from: number): string => `${mode}:${amount}:${signs}${tail(from)}`;
