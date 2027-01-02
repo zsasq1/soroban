@@ -9,6 +9,7 @@ import { goalOf, lessonSize, lessonText, movesOf, showCols, type LessonStep } fr
 import { beadsOf, fits, isDiv, rungsOf, slot2, slotOf, tenthsOf, text2 } from '../lessons2.ts';
 import { REST, answerText, makeTask, makeTasks } from '../tasks.ts';
 import { $, Life, el, expr, icon, nb, num, setProgress, topBar } from '../ui.ts';
+import { nextCard, seen, unlock } from '../unlock.ts';
 import { createLadder, createMarks, createTen } from './ladder.ts';
 import { Watch, createQuiz, emOf, type Quiz, type QuizEvents } from './pad.ts';
 import { arrows, wrongRow } from './results.ts';
@@ -334,10 +335,12 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
   };
 
   /* ---------- Итог зачёта ---------- */
+  let fresh = false;
   const finish = (answers: Answer[]): void => {
     const report = store.finish({ mode: 'lesson', amount: 10, signs: l.signs === '+' ? '+' : '±', answers, lesson: n }), wrong = answers.filter((a) => !a.ok);
     if (report.ok / report.all >= PASS) {
-      const kyu = store.passLesson(n); bar('test', 1); return open(endView(report, wrong, true, kyu));
+      // замок открываем здесь, если урок сдан впервые; перед экраном нового уровня — уже там
+      fresh = n === store.data.done + 1 && !nav.calm(); const kyu = store.passLesson(n); bar('test', 1); return open(endView(report, wrong, true, kyu));
     }
     const rules = [...new Set(wrong.flatMap((a) => a.problem.rules))], hard = rules.filter((x) => !x.startsWith('direct'));
     faults = hard.length ? hard : rules; missed = [...new Set(wrong.map((a) => a.problem.answer))]; if (two) redo = wrong.map((a) => a.problem); fixed = true;
@@ -354,9 +357,11 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       for (const a of wrong) { const b = button(wrongRow(a), 'row', () => nav.over({ id: 'explain', answer: a })); list.append(b); }
     }
     if (passed) line(`<span class="dim">${secWords(report.avgMs)} на ${one}</span>`);
-    const foot = kyu !== null ? ends(['Дальше', () => nav.open({ id: 'kyu', kyu })]) : passed ? ends(['Готово', () => nav.close()], ...(n < LESSONS.length ? [['Следующий урок', () => nav.open({ id: 'lesson', n: n + 1 })] as [string, () => void]] : []))
+    const foot = kyu !== null ? ends(['Дальше', () => nav.open({ id: 'kyu', kyu })]) : passed ? ends(['Готово', () => nav.close()])
       : ends(['Повторить ошибки', () => open(build('fix'), 'fix')], ['Позже', () => nav.close()]);
-    return { lay: 'end', nodes: [box, foot.el], key: foot.key };
+    if (!passed || kyu !== null || n >= LESSONS.length) return { lay: 'end', nodes: [box, foot.el], key: foot.key };
+    const ready = guard(), next = nextCard(n + 1, fresh, () => { if (ready()) nav.open({ id: 'lesson', n: n + 1 }); }); foot.el.prepend(next);
+    return { lay: 'end', nodes: [box, foot.el], key: foot.key, start() { if (fresh) { unlock(next.firstElementChild as HTMLElement, { wait: 700 }); seen.lock = n + 1; } } };
   };
 
   /* ---------- С чего начать ---------- */

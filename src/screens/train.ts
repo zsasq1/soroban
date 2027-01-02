@@ -5,6 +5,7 @@ import { firstFlash, tableCount, tableLevel } from '../adaptive.ts';
 import { digitsAfter } from '../generator.ts';
 import { PAIRS, pairOf, storyTopics, topicsOf } from '../tasks.ts';
 import { $, MINUS, el, icon, num, plural, sec, topBar } from '../ui.ts';
+import { bolt, held, seen, unlock } from '../unlock.ts';
 
 type Forms = readonly [one: string, few: string, many: string];
 /** «1 секунда», «на 1 секунду», «с 1 секунды», «по 1 секунде» */
@@ -43,20 +44,27 @@ export const pairsWords = (n: number): string => `${n}\u00A0${plural(n, 'пар�
 
 export const trainTab = (nav: Nav): Screen => {
   const { done, settings, table } = nav.store.data, { known, asked } = tableCount(table);
-  const peek = `<span class="peek" aria-hidden="true">${TABLE.flatMap((a) => TABLE.map((b) => `<i class="k${tableLevel(table[pairOf(a, b)])}"></i>`)).join('')}</span>`, far = !storyTopics(done).length;
+  const peek = `<span class="peek" aria-hidden="true">${TABLE.flatMap((a) => TABLE.map((b) => `<i class="k${tableLevel(table[pairOf(a, b)])}"></i>`)).join('')}</span>`, far = !storyTopics(done).length, opens = !far && !seen.tasks && !nav.calm();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const rows: [string, string, Route, (string | false)?][] = [
     ['Вспышки', levelWords(flashLevel(nav, signsFor(done, settings.setup.signs))), { id: 'setup', mode: 'flash' }],
     ['Примеры', `${opsWords(opsFor(done, settings.setup.ops))}, без спешки`, { id: 'setup', mode: 'examples' }],
     ['Таблица', asked ? `Умножение, ${pairsWords(known)}` : 'Умножение от 2 до 9', { id: 'table' }, peek],
-    ['Задачи', far ? `Откроются после урока ${STORY_LESSON}` : ['', 'Магазин и сдача', 'Магазин и скидки'][storyTopics(done).length] ?? 'Магазин, скидки, дорога', { id: 'tasks' }, far && icon.lock],
+    ['Задачи', far ? `Откроются после урока ${STORY_LESSON}` : ['', 'Магазин и сдача', 'Магазин и скидки'][storyTopics(done).length] ?? 'Магазин, скидки, дорога', { id: 'tasks' }, far ? icon.lock : opens && bolt()],
     ['Соробан', 'Свободная практика', { id: 'free' }],
   ];
   const s = el('<section class="screen tab five scrolls"><h1>Тренировка</h1><div class="cascade"></div></section>');
   rows.forEach(([name, about, route, more], i) => {
-    const shut = more === icon.lock, b = el(`<button class="big" style="--i:${i}"${shut ? ' disabled' : ''}><span class="grow"><strong>${name}</strong><small>${about}</small></span>${more || ''}${shut ? '' : icon.chev}</button>`);
-    b.addEventListener('click', () => nav.open(route, b)); $(s, '.cascade').append(b);
+    const shut = more === icon.lock, b = el(`<button class="big" style="--i:${i}"${shut ? ' aria-disabled="true"' : ''}><span class="grow"><strong>${name}</strong><small>${about}</small></span>${more || ''}${shut || (opens && route.id === 'tasks') ? '' : icon.chev}</button>`);
+    if (opens && route.id === 'tasks') b.classList.add('closed');
+    b.addEventListener('click', () => { if (!shut) nav.open(route, b); else if (!nav.calm()) held(b); }); $(s, '.cascade').append(b);
   });
-  return { el: s };
+  return {
+    el: s,
+    // ждём, пока строки встанут: волну меряем по готовому месту
+    start() { const b = s.querySelector<HTMLElement>('.closed'); if (b) timer = setTimeout(() => { unlock(b, { wait: 0 }); seen.tasks = true; }, 520); },
+    stop() { clearTimeout(timer); },
+  };
 };
 
 /** какие числа в примерах на сложение и вычитание */
@@ -88,7 +96,11 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
   };
   const group = <T,>(box: HTMLElement, list: [T, string][], now: T, pick: (v: T) => void) => list.forEach(([v, name]) => {
     const b = el(`<button type="button" aria-pressed="${v === now}">${name}</button>`);
-    b.addEventListener('click', () => { for (const x of box.children) x.setAttribute('aria-pressed', String(x === b)); pick(v); store.setSettings({ setup: { ...setup } }); draw(); });
+    b.addEventListener('click', () => {
+      // светлая плашка едет от прежнего выбора к новому
+      const was = box.querySelector<HTMLElement>('[aria-pressed=true]'); for (const x of box.children) x.setAttribute('aria-pressed', String(x === b));
+      if (was && was !== b && !nav.calm()) b.animate([{ transform: `translateX(${was.offsetLeft - b.offsetLeft}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)', pseudoElement: '::before' });
+      pick(v); store.setSettings({ setup: { ...setup } }); draw(); });
     box.append(b);
   });
   group(amounts!, AMOUNTS, setup.amount, (v) => { setup.amount = v; });

@@ -5,15 +5,22 @@ import { LESSONS, PART1, lesson } from '../course.ts';
 import { firstFlash, tableCount } from '../adaptive.ts';
 import { shift, type Saved } from '../store.ts';
 import { PAIRS } from '../tasks.ts';
+import { seen } from '../unlock.ts';
 import { opsAfter, pairsWords, tempo } from './train.ts';
 
 const FLASH: Route = { id: 'setup', mode: 'flash' }, MIXED: Route = { id: 'examples', amount: 20, ops: opsAfter(LESSONS.length) };
-const done = (i: number, name: string, note: string): string => `<div class="line dim" style="--i:${i}"><span class="dot ok" role="img" aria-label="Сделано">${icon.check}</span><span class="grow">${name}</span><span>${note}</span></div>`;
+/** отметки дня, которые человек ещё не видел, рисуются на глазах */
+let marks = new Set<string>();
+const done = (i: number, name: string, note: string): string => `<div class="line dim${marks.add(name), seen.day && !seen.day.has(name) ? ' fresh' : ''}" style="--i:${i}"><span class="dot ok" role="img" aria-label="Сделано">${icon.check}</span><span class="grow">${name}</span><span>${note}</span></div>`;
 const todo = (i: number, id: string, name: string, note: string): string => `<button class="line" style="--i:${i}" data-do="${id}"><span class="dot"></span><span class="grow">${name}</span><span class="dim">${note}</span></button>`;
 const card = (i: number, id: string, top: string, title: string, eq: string): string => `<button class="now" style="--i:${i}" data-do="${id}"><span class="dim">${top}</span><strong>${title}</strong><span class="eq">${eq}</span></button>`;
 
+/** число серии и слово при нём: выросли с прошлого раза — перелистываются, но только то, что изменилось */
+const turn = (was: number | null, n: number, say: (n: number) => string): string => was === null || was >= n || (was && say(was) === say(n)) ? say(n) : `<span class="roll">${was ? `<i aria-hidden="true">${say(was)}</i>` : ''}<span>${say(n)}</span></span>`;
+
 /** Что показать и куда ведёт «Продолжить» */
 const plan = (p: Readonly<Saved>, today: string): { html: string; go: Record<string, Route>; next: string | null } => {
+  marks = new Set();
   const go: Record<string, Route> = {}, all = p.done >= LESSONS.length, learned = p.lessonDay === today, trained = p.trainDay === today;
   let html = '', i = 0, next: string | null = null;
   const started = p.draft?.n === p.done + 1;
@@ -60,9 +67,9 @@ export const todayTab = (nav: Nav): Screen => {
   const draw = (first: boolean): void => {
     const p = store.data as Readonly<Saved>;
     if (phoneSafari() && !p.settings.installSeen && fresh(p)) { s.innerHTML = install(adding); return; }
-    const d = plan(p, store.today()), n = store.streak(); go = d.go;
+    const d = plan(p, store.today()), n = store.streak(), was = seen.streak; go = d.go; seen.day = marks; seen.streak = n;
     s.innerHTML = `<h1>Сегодня</h1><div class="day${first ? ' cascade' : ''}">${d.html}</div><div class="foot">
-      <div class="streak">${n ? `<b>${num(n)}</b><span>${plural(n, 'день', 'дня', 'дней')} подряд</span>` : '<span class="dim">Серия начнётся с любого подхода.</span>'}</div>
+      <div class="streak">${n ? `<b>${turn(was, n, num)}</b><span>${turn(was, n, (x) => plural(x, 'день', 'дня', 'дней'))} подряд</span>` : '<span class="dim">Серия начнётся с любого подхода.</span>'}</div>
       <button class="cap${d.next ? '' : ' quiet'}" data-do="${d.next ?? 'more'}">${fresh(p) ? 'Начать' : 'Продолжить'}</button></div>`;
   };
   s.addEventListener('click', (e) => {

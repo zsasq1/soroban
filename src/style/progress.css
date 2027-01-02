@@ -56,7 +56,7 @@
 .bars{display:grid;grid-template-columns:repeat(7,1fr);height:84px;margin:10px -4px 0;border-bottom:1px solid var(--line)}
 .bars button{position:relative;height:100%}
 /* min-height: день, когда всё мимо, отличается от дня без занятий */
-.bars i{position:absolute;left:50%;bottom:0;width:22px;min-height:3px;margin-left:-11px;border-radius:4px 4px 0 0;background:var(--pine);opacity:.38}
+.bars i{transform-origin:50% 100%;position:absolute;left:50%;bottom:0;width:22px;min-height:3px;margin-left:-11px;border-radius:4px 4px 0 0;background:var(--pine);opacity:.38}
 .bars [aria-pressed=true] i{opacity:1}
 .days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:12px;color:var(--dim);margin:6px -4px 0}
 .days .on{color:var(--ink);font-weight:600}
@@ -81,3 +81,22 @@
 .ask h2{margin:0 0 8px;font-size:22px;letter-spacing:-.015em}
 .ask p{margin:0 0 20px;text-wrap:balance}
 @keyframes ask{from{opacity:0;transform:scale(.96)}}
+
+/* ---------- Новое рисуется на глазах, один раз ---------- */
+/* галочка: в списке уроков и в отметках дня */
+.fresh :is(.ok,.dot) path{stroke-dasharray:1 2;animation:draw 360ms var(--out) 380ms backwards}
+.fresh .dot.ok{position:relative;isolation:isolate;background:none;box-shadow:inset 0 0 0 2px var(--dim)}
+.fresh .dot.ok::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:var(--pine);animation:fill 420ms var(--out) 260ms backwards}
+.fresh .dot.ok path{animation-delay:440ms}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes fill{from{transform:scale(0)}}
+/* новый день серии: прежнее число уходит вверх, новое приходит снизу */
+.roll{position:relative;display:inline-block}
+.roll>*{display:inline-block;font-style:normal;animation:flip 420ms var(--out) 620ms backwards}
+.roll>i{position:absolute;right:0;bottom:0;opacity:0;animation:away 260ms var(--leave) 480ms backwards}
+.streak>span .roll>i{left:0;right:auto}
+@keyframes away{from{opacity:1}to{opacity:0;transform:translateY(-70%)}}
+/* столбики графика растут от черты */
+.cascade .bars i{animation:grow 560ms var(--out) calc(120ms + var(--b)*36ms) backwards}
+.cascade>.far .bars i,.body.quiet .cascade .bars i{animation:none}
+@keyframes grow{from{transform:scaleY(0)}}

@@ -4,6 +4,7 @@ import { $, el, icon, num, plural, sec } from '../ui.ts';
 import { BLOCKS, LESSONS, PART1, lesson, levelName } from '../course.ts';
 import { tableCount, weakSpots, weakTopics } from '../adaptive.ts';
 import { MAX_FILE, TOO_BIG, readCopy, shift, weekday, type Day, type Saved } from '../store.ts';
+import { sawAll } from '../unlock.ts';
 import { pairsWords, tempo } from './train.ts';
 
 const WEEK = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
@@ -28,7 +29,7 @@ const graph = (g: Graph, days: readonly Day[], today: string): HTMLElement => {
   if (!has.length) return el(`<div class="chart"><div class="head"><span>${g.name}</span></div><p class="blank">${days.length && g.max ? PAUSE : g.empty}</p></div>`);
   const max = g.max ?? Math.max(...has), text = (i: number): string => { const v = vals[i]; return v == null ? g.none : g.show(v); };
   const c = el(`<div class="chart"><div class="head"><span>${g.name}</span><span class="d"></span></div><div class="val"><span></span>${g.note ? `<small>${g.note}</small>` : ''}</div>
-    <div class="bars" role="group" aria-label="${g.name}, 7 дней">${vals.map((v, i) => `<button data-i="${i}" aria-label="${WEEK[weekday(week[i]!)]}, ${human(week[i]!)}: ${text(i).toLowerCase()}">${v === null ? '' : `<i style="height:${Math.round(v / max * 100)}%"></i>`}</button>`).join('')}</div>
+    <div class="bars" role="group" aria-label="${g.name}, 7 дней">${vals.map((v, i) => `<button data-i="${i}" aria-label="${WEEK[weekday(week[i]!)]}, ${human(week[i]!)}: ${text(i).toLowerCase()}">${v === null ? '' : `<i style="height:${Math.round(v / max * 100)}%;--b:${i}"></i>`}</button>`).join('')}</div>
     <div class="days" aria-hidden="true">${week.map((d) => `<span>${WEEK[weekday(d)]}</span>`).join('')}</div></div>`);
   const bars = [...c.querySelectorAll<HTMLElement>('.bars button')], names = [...c.querySelectorAll('.days span')];
   const pick = (i: number): void => {
@@ -96,7 +97,8 @@ export const meTab = (nav: Nav): Screen => {
     let text: string; try { text = await file.text(); } catch { say('Файл не открылся. Попробуйте ещё раз.'); return; }
     const c = readCopy(text); if ('error' in c) { say(c.error); return; }
     const p = store.data, yes = await ask(`В копии${c.date ? ` от ${human(c.date, true)}` : ''}: ${lessons(c.data.done)}, ${points(c.data.points)}. Сейчас у вас: ${lessons(p.done)}, ${points(p.points)}. Нынешний прогресс заменится целиком.`);
-    say(yes ? store.importText(text) ?? 'Прогресс загружен из копии.' : 'Копия не загружена.');
+    const wrong = yes ? store.importText(text) : 'Копия не загружена.'; if (!wrong) sawAll(store);
+    say(wrong ?? 'Прогресс загружен из копии.');
   };
 
   s.addEventListener('click', (e) => {

@@ -7,7 +7,7 @@ export const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: st
 
 const svg = (w: number, h: number, vb: string, body: string, sw = 2, cls = '') => `<svg ${cls ? `class="${cls}" ` : ''}width="${w}" height="${h}" viewBox="0 0 ${vb}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const icon = {
-  check: svg(15, 15, '16 16', '<path d="M3 8.6 6.6 12 13 4.6"/>', 2.4),
+  check: svg(15, 15, '16 16', '<path pathLength="1" d="M3 8.6 6.6 12 13 4.6"/>', 2.4),
   tick: svg(36, 36, '16 16', '<path d="M3 8.6 6.6 12 13 4.6"/>'),
   chev: svg(9, 15, '9 15', '<path d="m1.5 1.5 6 6-6 6"/>', 2, 'chev'),
   x: svg(18, 18, '18 18', '<path d="M3 3l12 12M15 3 3 15"/>', 2.2),

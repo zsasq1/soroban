@@ -13,6 +13,7 @@ import { lessonsTab } from './screens/lessons.ts';
 import { lessonScreen } from './screens/lesson.ts';
 import { kyuScreen } from './screens/kyu.ts';
 import { sheetView } from './screens/sheet.ts';
+import { sawAll } from './unlock.ts';
 import { keepFresh } from './update.ts';
 
 const TABS: [Tab, string][] = [['today', 'Сегодня'], ['lessons', 'Уроки'], ['train', 'Тренировка'], ['me', 'Я']];
@@ -48,7 +49,9 @@ class App implements Nav {
   private shut = '';
 
   constructor(root: HTMLElement, store: Store) {
-    this.root = root; this.store = store;
+    this.root = root; this.store = store; sawAll(store);
+    // без этого Safari на iPhone не включает :active
+    document.addEventListener('touchstart', () => {}, { passive: true });
     TABS.forEach(([id, name], i) => { const b = el(`<button data-tab="${id}">${mini(i + 1)}<span>${name}</span></button>`); this.bar.append(b); });
     root.replaceChildren(this.body, this.bar); pressMini(this.bar);
     root.addEventListener('click', (e) => {
