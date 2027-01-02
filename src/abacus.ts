@@ -5,8 +5,8 @@ import { ease } from './ease.ts';
 import { el, num } from './ui.ts';
 
 const BEAM = 10, FRAME = 14, LABELS = 40, /** воздух сверху и снизу, чтобы рама не липла к соседям */ AIR = 12;
-/** ширина столбика к высоте косточки: больше первого не растягиваем, меньше второго не сжимаем */
-const WIDE = 92 / 45, MANY = 1.7, TIGHT = 1.37;
+/** ширина столбика к высоте косточки: одна на всех экранах, косточки нигде не сплющены и не вытянуты */
+const SHAPE = 1.45, /** просвет сбоку от косточки, в долях столбика */ SIDE = .045;
 const PLACES = ['Единицы', 'Десятки', 'Сотни', 'Тысячи', 'Десятки тысяч', 'Сотни тысяч', 'Миллионы'];
 
 /** Ход, который сейчас делает палец или показ: какие косточки едут и какая часть пути пройдена */
@@ -44,7 +44,8 @@ class Soroban implements AbacusView {
   readonly el: HTMLElement;
   private v: number[];
   private h = 45;
-  private w = 92;
+  private w = 65;
+  private gap = 3;
   private o: AbacusOptions;
   private touch = false;
   /** по столбикам: [верхняя, нижние четыре] */
@@ -111,14 +112,14 @@ class Soroban implements AbacusView {
       const c = getComputedStyle(x); if (x === this.el || c.display === 'none' || c.position === 'absolute' || c.position === 'fixed') continue;
       H -= (x as HTMLElement).offsetHeight + px(c.marginTop) + px(c.marginBottom) + px(s.rowGap);
     }
-    const cap = Math.min(big ? 62 : n < 5 ? 45 : clamp(innerWidth * 46 / 390, 45, 54), this.o.maxBead ?? 99);
-    const h = Math.floor(clamp(Math.min(H / 7, W / n / TIGHT), Math.min(16, cap), cap)), w = Math.floor(Math.min(W / n, h * (n < 3 ? WIDE : MANY)));
+    const cap = Math.min(big ? 62 : n < 5 ? 50 : clamp(innerWidth * 46 / 390, 45, 54), this.o.maxBead ?? 99);
+    const h = Math.floor(clamp(Math.min(H / 7, W / n / SHAPE), Math.min(16, cap), cap)), w = Math.floor(Math.min(W / n, h * SHAPE));
     /* Сменился текст рядом — места стало чуть больше. Не дёргаемся: растём, только если прибавка заметна или повернули экран */
     const view = `${innerWidth}×${innerHeight}×${p.clientWidth}`;
     if (view === this.view && h > this.h && h < this.h * 1.18) return;
     this.view = view;
     if (h === this.h && w === this.w) return;
-    this.h = h; this.w = w; this.el.style.setProperty('--h', h + 'px'); this.el.style.setProperty('--w', w + 'px');
+    this.h = h; this.w = w; this.el.style.setProperty('--h', h + 'px'); this.gap = Math.max(1, Math.round(w * SIDE)); this.el.style.setProperty('--w', w + 'px'); this.el.style.setProperty('--gap', this.gap + 'px');
     this.still(() => { this.draw(); for (const s of [...this.drags.values(), ...(this.sliding ? [this.sliding] : [])]) this.shift(s, s.u); });
     if (this.withHand && hand) this.stage(hand);
   }
@@ -128,7 +129,7 @@ class Soroban implements AbacusView {
   private y(i: number, on: boolean): number { return i < 0 ? (on ? this.h : 0) : 2 * this.h + BEAM + (i + (on ? 0 : 1)) * this.h; }
   private put(c: number, i: number, y: number, on: boolean, held: boolean): void {
     const b = this.beads[c][i + 1]; b.classList.toggle('on', on); b.classList.toggle('held', held);
-    b.style.transform = `translate3d(${c * this.w + 3}px,${y}px,0)`;
+    b.style.transform = `translate3d(${c * this.w + this.gap}px,${y}px,0)`;
   }
   private drawCol(c: number): void {
     const d = this.v[c], e = d % 5, held = (i: number) => [...this.drags.values()].some((g) => g.move.col === c && g.beads.includes(i));

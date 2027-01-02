@@ -1,8 +1,8 @@
 /* картинка косточки — в переменной: она нужна и соробану, и процентам */
 :root{--bead:url(../assets/bead-light.svg)}
 @media (prefers-color-scheme:dark){:root{--bead:url(../assets/bead-dark.svg)}}
-/* Соробан. --h — высота косточки, --w — ширина столбика (ставит abacus.ts), --n — сколько столбиков, --c — номер столбика */
-.ab{--h:45px;--w:92px;position:relative;flex:none;width:fit-content;padding:14px;border-radius:9px;touch-action:none;transition:opacity 300ms ease;
+/* Соробан. --h — высота косточки, --w — ширина столбика, --gap — просвет сбоку (ставит abacus.ts), --n — сколько столбиков, --c — номер столбика */
+.ab{--h:45px;--w:65px;--gap:3px;position:relative;flex:none;width:fit-content;padding:14px;border-radius:9px;touch-action:none;transition:opacity 300ms ease;
   background:linear-gradient(100deg,rgba(255,255,255,.07),transparent 30%,rgba(0,0,0,.14) 60%,rgba(255,255,255,.05)),linear-gradient(var(--frame1),var(--frame2));
   box-shadow:0 12px 26px -12px rgba(20,12,6,.5)}
 .ab-in{position:relative;width:calc(var(--w)*var(--n));height:calc(var(--h)*7 + 10px);background:var(--bg);overflow:hidden;border-radius:2px;box-shadow:inset 0 2px 5px rgba(0,0,0,.3)}
@@ -10,7 +10,7 @@
 .beam{position:absolute;left:0;right:0;top:calc(var(--h)*2);height:10px;background:linear-gradient(var(--beam1),var(--beam2));z-index:3}
 .beam i{position:absolute;top:50%;left:calc(var(--w)*(var(--c) + .5));width:4px;height:4px;margin:-2px;border-radius:50%;background:#F3E6D3}
 .beam .unit-dot{width:8px;height:8px;margin:-4px}
-.bead{position:absolute;left:0;top:0;width:calc(var(--w) - 6px);height:calc(var(--h) - 1px);background:var(--bead) 0 0/100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
+.bead{position:absolute;left:0;top:0;width:calc(var(--w) - 2*var(--gap));height:calc(var(--h) - 1px);background:var(--bead) 0 0/100% 100%;will-change:transform;transition:transform 150ms var(--out),opacity 200ms ease;z-index:2}
 /* косточку держит палец: положение без перехода, яркость с переходом */
 .bead.held{transition-duration:0s,200ms}
 .ab.still .bead{transition:none}
