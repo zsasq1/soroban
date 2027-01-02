@@ -4,7 +4,9 @@ import { createAbacus } from '../abacus.ts';
 import { firstFlash, tableCount, tableLevel } from '../adaptive.ts';
 import { digitsAfter } from '../generator.ts';
 import { PAIRS, pairOf, storyTopics, topicsOf } from '../tasks.ts';
-import { $, MINUS, el, icon, num, plural, sec, topBar } from '../ui.ts';
+import { PACK_MB, canHear, getPack, packReady } from '../ear.ts';
+import { $, MINUS, cap, el, icon, num, plural, sec, topBar } from '../ui.ts';
+import { lookLevel, lookWords } from './look.ts';
 import { bolt, held, seen, unlock } from '../unlock.ts';
 
 type Forms = readonly [one: string, few: string, many: string];
@@ -49,7 +51,8 @@ export const trainTab = (nav: Nav): Screen => {
   const rows: [string, string, Route, (string | false)?][] = [
     ['Вспышки', levelWords(flashLevel(nav, signsFor(done, settings.setup.signs))), { id: 'setup', mode: 'flash' }],
     ['Примеры', `${opsWords(opsFor(done, settings.setup.ops))}, без спешки`, { id: 'setup', mode: 'examples' }],
-    ['Таблица', asked ? `Умножение, ${pairsWords(known)}` : 'Умножение от 2 до 9', { id: 'table' }, peek],
+    ['Образы', cap(lookWords(lookLevel(nav))), { id: 'setup', mode: 'look' }],
+    ['Таблица', asked ? `Умножение, ${pairsWords(known)}` : 'Умножение от 2 до\u00A09', { id: 'table' }, peek],
     ['Задачи', far ? `Откроются после урока ${STORY_LESSON}` : ['', 'Магазин и сдача', 'Магазин и скидки'][storyTopics(done).length] ?? 'Магазин, скидки, дорога', { id: 'tasks' }, far ? icon.lock : opens && bolt()],
     ['Соробан', 'Свободная практика', { id: 'free' }],
   ];
@@ -74,7 +77,49 @@ const AMOUNTS: [Amount, string][] = [[10, '10'], [20, '20'], [50, '50'], ['time'
 const STORY_LESSON = 24;
 const SIGNS: [SignChoice, string][] = [['+', 'Только +'], ['±', `+ и ${MINUS}`]];
 
+/** ряд вариантов: один выбран, светлая плашка едет от прежнего выбора к новому */
+const choices = (nav: Nav) => <T,>(box: HTMLElement, list: [T, string][], now: T, pick: (v: T) => void): void => list.forEach(([v, name]) => {
+  const b = el(`<button type="button" aria-pressed="${v === now}">${name}</button>`);
+  b.addEventListener('click', () => {
+    const was = box.querySelector<HTMLElement>('[aria-pressed=true]'); for (const x of box.children) x.setAttribute('aria-pressed', String(x === b));
+    if (was && was !== b && !nav.calm()) b.animate([{ transform: `translateX(${was.offsetLeft - b.offsetLeft}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)', pseudoElement: '::before' });
+    pick(v);
+  });
+  box.append(b);
+});
+
+/** Образы: сколько чисел и голос. Нейросеть скачивается здесь, один раз и только по просьбе */
+const lookSetup = (nav: Nav): Screen => {
+  const { store } = nav, setup = { ...store.data.settings.setup }, stop = new AbortController();
+  const s = el(`<section class="screen full narrow">${topBar()}<h1>Образы</h1><h3 style="margin-top:0">Сколько чисел</h3><div class="opts" role="group" aria-label="Сколько чисел"></div>
+    <h3>Ответ</h3><div class="group plain"><div class="voice"></div></div><p class="dim note"></p><button class="cap foot">Начать</button></section>`);
+  const box = $(s, '.voice'), save = () => store.setSettings({ setup: { ...setup } });
+  $(s, '.note').textContent = `Соробан появится на мгновение. Запомните косточки как картинку и ответьте. Сейчас ${lookWords(lookLevel(nav))}, дальше время и длина подстроятся сами.`;
+  choices(nav)($(s, '.opts'), AMOUNTS, setup.amount, (v) => { setup.amount = v; save(); });
+
+  const row = (title: string, about: string, end: string, tag = 'div', more = ''): HTMLElement => { const b = el(`<${tag} class="row"${tag === 'button' ? ' type="button"' : ''}${more}><span class="grow">${title}<small>${about}</small></span>${end}</${tag}>`); box.replaceChildren(b); return b; };
+  const toggle = () => {
+    const b = row('Голосом и цифрами', 'Назовите число вслух или наберите', '<span class="sw"></span>', 'button', ` role="switch" aria-checked="${setup.voice}"`);
+    b.addEventListener('click', () => { setup.voice = !setup.voice; b.setAttribute('aria-checked', String(setup.voice)); save(); });
+  };
+  const offer = (say = `Скачать нейросеть, ${PACK_MB}\u00A0МБ, один раз. Голос никуда не\u00A0отправляется`) => { row('Отвечать голосом', say, '<span class="get">Скачать</span>', 'button').addEventListener('click', () => void load()); };
+  const load = async () => {
+    const b = row('Скачиваем нейросеть', `0 из ${PACK_MB}\u00A0МБ`, '<span class="bar" aria-hidden="true"><i></i></span>'), say = $(b, 'small'), fill = $(b, 'i');
+    try {
+      await getPack((part) => { fill.style.transform = `scaleX(${part})`; say.textContent = `${Math.round(part * PACK_MB)} из ${PACK_MB}\u00A0МБ`; }, stop.signal);
+      setup.voice = true; save(); toggle();
+    } catch { if (!stop.signal.aborted) offer('Не скачалось. Проверьте интернет и\u00A0место в\u00A0телефоне, потом попробуйте ещё раз'); }
+  };
+  if (!canHear()) row('Цифрами', 'Микрофон здесь недоступен', '');
+  else void packReady().then((ok) => { if (ok) toggle(); else offer(); });
+
+  const go = () => nav.open({ id: 'look', amount: setup.amount });
+  $(s, '.cap').addEventListener('click', go);
+  return { el: s, stop() { stop.abort(); }, key(e) { if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement) return false; go(); return true; } };
+};
+
 export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Screen => {
+  if (r.mode === 'look') return lookSetup(nav);
   const flash = r.mode === 'flash', { store } = nav, { done } = store.data, setup = { ...store.data.settings.setup };
   const s = el(`<section class="screen full narrow">${topBar()}<h1>${flash ? 'Вспышки' : 'Примеры'}</h1>
     <h3 style="margin-top:0">${flash ? 'Сколько серий' : 'Сколько примеров'}</h3><div class="opts" role="group" aria-label="${flash ? 'Сколько серий' : 'Сколько примеров'}"></div>
@@ -94,17 +139,10 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
     if (flash ? setup.signs !== signsFor(done, setup.signs) : setup.ops.includes('-') && done < MINUS_LESSON) say.push(`Вычитание вы пройдёте в уроке\u00A0${MINUS_LESSON}, до него примеры будут только на сложение.`);
     note.textContent = say.join(' ');
   };
-  const group = <T,>(box: HTMLElement, list: [T, string][], now: T, pick: (v: T) => void) => list.forEach(([v, name]) => {
-    const b = el(`<button type="button" aria-pressed="${v === now}">${name}</button>`);
-    b.addEventListener('click', () => {
-      // светлая плашка едет от прежнего выбора к новому
-      const was = box.querySelector<HTMLElement>('[aria-pressed=true]'); for (const x of box.children) x.setAttribute('aria-pressed', String(x === b));
-      if (was && was !== b && !nav.calm()) b.animate([{ transform: `translateX(${was.offsetLeft - b.offsetLeft}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)', pseudoElement: '::before' });
-      pick(v); store.setSettings({ setup: { ...setup } }); draw(); });
-    box.append(b);
-  });
-  group(amounts!, AMOUNTS, setup.amount, (v) => { setup.amount = v; });
-  if (flash) group(signs!, SIGNS, setup.signs, (v) => { setup.signs = v; });
+  const group = choices(nav);
+  const save = () => { store.setSettings({ setup: { ...setup } }); draw(); };
+  group(amounts!, AMOUNTS, setup.amount, (v) => { setup.amount = v; save(); });
+  if (flash) group(signs!, SIGNS, setup.signs, (v) => { setup.signs = v; save(); });
   else for (const [o, sign, name] of KNOWN) if (o !== '%' || done >= PERCENT) {
     const b = el(`<button type="button" aria-label="${name}" aria-pressed="${setup.ops.includes(o)}">${sign}</button>`);
     b.addEventListener('click', () => {

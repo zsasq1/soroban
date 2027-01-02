@@ -139,7 +139,7 @@ const rich = (): Store => {
   const s = practised(['2027-01-04', '2027-01-05', '2027-01-07'], '2027-01-07');
   for (let n = 1; n <= 7; n++) s.passLesson(n);
   s.finish(session({ mode: 'flash', amount: 'time', bestFlash: { ms: 1600, count: 5, digits: 1, ups: 1, fails: 0 } })); s.finish(session({ mode: 'lesson', lesson: 7 }));
-  s.setFlash('+', { ms: 1400, count: 6, digits: 1, ups: 3, fails: 0 }); s.saveDraft({ n: 8, stage: 'fade', step: 2, ok: 3, bad: 1, fade: 2 }); s.setSettings({ motion: false, setup: { amount: 50, signs: '+', ops: '+*' } });
+  s.setFlash('+', { ms: 1400, count: 6, digits: 1, ups: 3, fails: 0 }); s.saveDraft({ n: 8, stage: 'fade', step: 2, ok: 3, bad: 1, fade: 2 }); s.setSettings({ motion: false, setup: { amount: 50, signs: '+', ops: '+*', voice: true } }); s.setLook({ digits: 3, ms: 900, ups: 1, fails: 0 });
   return s;
 };
 test('запись: одна за ход событий, читается обратно без потерь', async () => {
@@ -160,7 +160,7 @@ test('починка: испорченная часть не уничтожае�
   p = fix((x) => { x.days = {}; }); assert.deepEqual(p.days, []); same(p, 'days');
   p = fix((x) => { x.flash['+'].ms = null; }); assert.deepEqual(p.flash, { '+': null, '±': null }); same(p, 'flash');
   p = fix((x) => { x.records.flash['5'] = -1; }); assert.deepEqual(p.records, { ...good.records, flash: {} }); same(p, 'records');
-  p = fix((x) => { x.settings.setup = 7; }); assert.deepEqual(p.settings, { ...good.settings, setup: { amount: 10, signs: '±', ops: '+-' } }); same(p, 'settings');
+  p = fix((x) => { x.settings.setup = 7; }); assert.deepEqual(p.settings, { ...good.settings, setup: { amount: 10, signs: '±', ops: '+-', voice: false } }); same(p, 'settings');
   p = fix((x) => { x.settings.setup.ops = '*+'; }); assert.equal(p.settings.setup.ops, '+-', 'знаки только по порядку');
   p = fix((x) => { x.skills = { 31: x.rules['five+3'], 30: x.rules['five+3'], 61: 1 }; x.table = { 78: x.rules['five+3'], 87: x.rules['five+3'], 19: 2 }; }); assert.deepEqual([Object.keys(p.skills), Object.keys(p.table)], [['31'], ['78']]); same(p, 'skills', 'table');
   p = fix((x) => { x.lastAvg = null; x.warmupDay = 5; x.extra = 1; }); assert.deepEqual(p.lastAvg, {}); assert.equal(p.warmupDay, null); assert.ok(!('extra' in p)); same(p, 'lastAvg', 'warmupDay');
@@ -239,8 +239,8 @@ test('новый день, пока вкладка спала: экраны пе
 
 test('прогресс и копия, записанные до второй части, читаются целиком', () => {
   const now = JSON.parse(JSON.stringify(rich().data)), old = structuredClone(now);
-  delete old.skills; delete old.table; delete old.tableDay; delete old.settings.setup.ops;
-  const want = (signs: '+' | '±') => ({ ...now, skills: {}, table: {}, tableDay: null, settings: { ...now.settings, setup: { ...now.settings.setup, signs, ops: signs === '+' ? '+' : '+-' } } });
+  delete old.skills; delete old.table; delete old.tableDay; delete old.settings.setup.ops; delete old.look; delete old.settings.setup.voice;
+  const want = (signs: '+' | '±') => ({ ...now, look: null, skills: {}, table: {}, tableDay: null, settings: { ...now.settings, setup: { ...now.settings.setup, signs, ops: signs === '+' ? '+' : '+-', voice: false } } });
   const d = disk(JSON.stringify(old)), s = createStore(d, noon('2027-01-07')); assert.deepEqual(s.data, want('+')); assert.equal(d.m.has(BROKEN), false);
   const r = readCopy(JSON.stringify({ site: 'Соробан', date: '2027-01-07', data: { ...old, settings: { ...old.settings, setup: { amount: 50, signs: '±' } } } })); assert.ok('data' in r); assert.deepEqual(r.data, want('±'));
 });

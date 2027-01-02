@@ -12,6 +12,7 @@ export const icon = {
   chev: svg(9, 15, '9 15', '<path d="m1.5 1.5 6 6-6 6"/>', 2, 'chev'),
   x: svg(18, 18, '18 18', '<path d="M3 3l12 12M15 3 3 15"/>', 2.2),
   del: svg(31, 24, '31 24', '<path d="M10 2h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H10L2 12Z"/><path d="m15 8.5 7 7m0-7-7 7"/>'),
+  mic: svg(20, 24, '20 24', '<rect x="6.5" y="1.5" width="7" height="12.5" rx="3.5"/><path d="M2.5 11a7.5 7.5 0 0 0 15 0M10 18.5v4"/>'),
   arrow: svg(22, 14, '22 14', '<path d="M2 7h18M14.5 1.5 20 7l-5.5 5.5"/>', 2.2),
   lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.5V8a1.5 1.5 0 0 1 1.5-1.5Zm1.8 0h5.4V5a2.7 2.7 0 0 0-5.4 0Z"/></svg>',
 };
@@ -38,6 +39,8 @@ export const setProgress = (root: ParentNode, x: number): void => { const t = $(
 
 /** 2 708, −12 */
 export const num = (n: number): string => (n < 0 ? MINUS : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+$)/g, '\u00A0');
+/** с прописной буквы */
+export const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
 /** 47 + 38 − 6 */
 export const expr = (terms: readonly number[]): string => terms.map((t, i) => i ? `${t < 0 ? MINUS : '+'}\u00A0${num(Math.abs(t))}` : num(t)).join(' ');
 /** числа, равенства и короткие слова не рвутся между строками */

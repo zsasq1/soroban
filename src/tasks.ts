@@ -19,7 +19,7 @@ export const answerText = (p: Problem, v = p.answer): string => {
   return x(v) + (!t?.unit ? '' : t.unit === '%' ? '%' : `\u00A0${t.unit}`);
 };
 /** пример с ответом одной строкой: в списке ошибок и в разборе */
-export const lineOf = (p: Problem): string => p.task ? `${p.task.text}${p.task.rows ? ' ' : ' = '}${answerText(p)}` : `${expr(p.terms)} = ${x(p.answer)}`;
+export const lineOf = (p: Problem): string => p.task ? `${p.task.text}${p.task.rows ? ' ' : ' = '}${answerText(p)}` : p.terms.length < 2 ? x(p.answer) : `${expr(p.terms)} = ${x(p.answer)}`;
 /** по этой строке узнаём повтор */
 export const keyOf = (p: Problem): string => p.task ? p.task.text + (p.task.rows ?? []).join() : p.terms.join();
 

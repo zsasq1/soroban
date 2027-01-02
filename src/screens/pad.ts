@@ -86,6 +86,8 @@ export interface Quiz {
   /** панель или кнопки «Разобрать» / «Дальше», ставится в .under */
   under: HTMLElement;
   ask(p: Problem): void;
+  /** ответ голосом; false — сейчас не спрашивают */
+  say(n: number): boolean;
   key(e: KeyboardEvent): boolean;
   stop(): void;
 }
@@ -98,6 +100,8 @@ export interface QuizEvents {
   explain?(p: Problem, given: number): void;
   /** после ошибки сразу показать, как запомнить: вместо «Разобрать» */
   tip?(p: Problem): string | undefined;
+  /** голос могли не так расслышать: ошибку можно отменить, сказав, что было названо верное число */
+  mend?(p: Problem): void;
 }
 /** blind — примера на экране нет, только ответ (вспышки); hint — под заданием строки подсказки, их яркость --tip */
 export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { blind?: boolean; hint?: boolean } = {}): Quiz => {
@@ -113,7 +117,7 @@ export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { bli
   const go = () => { clearTimeout(timer); state = 'idle'; choice = null; e.next(); };
   const fit = (s: string) => ans.style.setProperty('--em', emOf(s).toFixed(2));
 
-  const check = (p: Problem) => {
+  const check = (p: Problem, voiced = false) => {
     const [q = '0', r = '0'] = parts(), n = two() ? +q * REST + +r : +text, ok = n === p.answer, ms = Math.round(watch.ms); watch.pause();
     if (ok) { state = 'good'; ans.classList.add('good'); live.textContent = 'Верно'; timer = setTimeout(go, 400); }
     else {
@@ -123,7 +127,8 @@ export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { bli
       if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !document.documentElement.classList.contains('calm')) given.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
       const why = e.explain && (() => e.explain!(p, n)), tip = e.tip?.(p), held = under.contains(document.activeElement);
       live.textContent = `Неверно. Ваш ответ ${answerText(p, n)}, верный ${answerText(p)}. ${tip ?? ''}`;
-      choice = tip ? createChoice(['Дальше', go]) : why ? createChoice(['Разобрать', why], ['Дальше', go]) : createChoice(['Дальше', go]);
+      const fix = voiced && e.mend && (() => { e.mend!(p); go(); });
+      choice = fix ? createChoice(['Дальше', go], [`Было сказано ${answerText(p)}`, fix]) : tip ? createChoice(['Дальше', go]) : why ? createChoice(['Разобрать', why], ['Дальше', go]) : createChoice(['Дальше', go]);
       if (tip) choice.el.prepend(el(`<p class="tip">${nb(tip)}</p>`));
       // панель убрали вместе с фокусом: отдаём его кнопке «Дальше»
       under.replaceChildren(choice.el); if (held) choice.el.querySelector<HTMLElement>('button:last-of-type')!.focus({ preventScroll: true });
@@ -156,6 +161,7 @@ export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { bli
       for (const k of early) type(k);
       early = ''; watch.start();
     },
+    say(n) { if (state !== 'ask' || !cur) return false; text = String(n); show(); check(cur, true); return true; },
     key(ev) {
       // Enter на кнопке, выбранной с клавиатуры, нажимает саму кнопку
       if (ev.key === 'Enter' && ev.target instanceof HTMLButtonElement) return false;

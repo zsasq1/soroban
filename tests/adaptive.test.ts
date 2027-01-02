@@ -11,7 +11,7 @@ const level = (p: Partial<FlashLevel> = {}): FlashLevel => ({ ms: 2000, count: 4
 const stat = (ok: number, bad: number, ms = 3000): RuleStat => ({ ok, bad, last: [...Array<0>(bad).fill(0), ...Array<1>(ok).fill(1)].slice(-20), ms });
 const progress = (done: number, rules: Progress['rules'] = {}): Progress => ({
   v: 1, done, draft: null, rules, skills: {}, table: {}, days: [], points: 0, flash: { '+': null, '±': null }, records: { flash: {}, examples: {}, streak: 0 },
-  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '+', ops: '+' } },
+  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '+', ops: '+', voice: false } }, look: null,
 });
 
 test('старт вспышек', () => {

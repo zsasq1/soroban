@@ -1,5 +1,5 @@
 /* Подстройка под ученика: скорость вспышек, слабые места, разминка, совет. */
-import type { Answer, FlashLevel, Problem, Progress, RuleId, RuleStat, SignChoice, Spec } from './types.ts';
+import type { Answer, FlashLevel, LookLevel, Problem, Progress, RuleId, RuleStat, SignChoice, Spec } from './types.ts';
 import { LESSONS, PART1, lesson } from './course.ts';
 import { formulaOf } from './engine.ts';
 import { findProblem, flashDigits, makeProblem, trainSpec, shuffle, type Rnd } from './generator.ts';
@@ -44,6 +44,30 @@ export const flashProblem = (l: FlashLevel, done: number, signs: SignChoice, rnd
   const spec = { allowed: trainSpec(done, signs).allowed, digits: [Math.max(1, hi - 1), hi] as const, terms: [count, count] as const };
   // пока переносы не пройдены, длинной цепочки из одних плюсов не бывает: сумма упирается в 9
   return findProblem({ ...spec, signs }, rnd) ?? makeProblem({ ...spec, signs: '±' }, rnd);
+};
+
+/* ---------- Образы ---------- */
+
+/** с чего начинается показ при таком числе столбиков; меньше 0,3 с глаз уже не успевает */
+const lookStart = (digits: number): number => 900 + 400 * digits;
+const LOOK_FAST = 300;
+/** двузначные проходят в уроке 3, больше четырёх столбиков взглядом не взять */
+export const lookDigits = (done: number): number => done < 3 ? 1 : 4;
+export const firstLook = (done: number): LookLevel => { const digits = Math.min(2, lookDigits(done)); return { digits, ms: lookStart(digits), ups: 0, fails: 0 }; };
+/** Два верных подряд — показ короче на пятую часть, на пределе — на столбик больше. Ошибка удлиняет показ, две подряд на самом медленном убирают столбик */
+export const nextLook = (l: LookLevel, ok: boolean, done: number): LookLevel => {
+  const top = lookStart(l.digits), round = (ms: number): number => Math.round(ms / 50) * 50;
+  if (!ok) return l.fails && l.ms >= top && l.digits > 1 ? { digits: l.digits - 1, ms: round(lookStart(l.digits - 1) * 0.7), ups: 0, fails: 0 } : { ...l, ms: Math.min(top, round(l.ms * 1.25)), ups: 0, fails: l.fails + 1 };
+  if (l.ups < 1) return { ...l, ups: l.ups + 1, fails: 0 };
+  // к концу двузначных полсекунды уже хватает: дальше полезнее третий столбик, чем ещё более короткий показ
+  const enough = l.digits < lookDigits(done) ? 250 + 150 * l.digits : LOOK_FAST;
+  return l.ms <= enough && l.digits < lookDigits(done) ? { digits: l.digits + 1, ms: lookStart(l.digits + 1), ups: 0, fails: 0 } : { ...l, ms: Math.max(LOOK_FAST, round(l.ms * 0.8)), ups: 0, fails: 0 };
+};
+/** число ровно из стольких цифр; пустых столбиков внутри бывает столько же, сколько у обычных чисел. was — недавние, их не повторяем */
+export const lookNumber = (digits: number, was: readonly number[], rnd: Rnd = Math.random): number => {
+  const lo = digits < 2 ? 0 : 10 ** (digits - 1), hi = 10 ** digits;
+  for (let i = 0; i < 40; i++) { const x = lo + Math.floor(rnd() * (hi - lo)); if (!was.slice(-4).includes(x)) return x; }
+  return lo;
 };
 
 /* ---------- Слабые места ---------- */
@@ -166,4 +190,15 @@ export const tableAdvice = (t: Progress['table']): string => {
   const gaps = PAIRS.filter((k) => tableLevel(t[k]) === 1), { known } = tableCount(t);
   if (gaps.length) return `Остались пробелы: ${gaps.slice(0, 4).map((k) => `${k[0]}\u00A0×\u00A0${k[1]}`).join(', ')}${gaps.length > 4 ? ` и ещё ${gaps.length - 4}` : ''}.`;
   return known === PAIRS.length ? 'Вся таблица закрыта. Возвращайтесь к ней раз в неделю, чтобы не забылась.' : `Пробелов нет. Уверенно вы знаете ${known} из ${PAIRS.length} пар.`;
+};
+
+const COLUMN = ['единицах', 'десятках', 'сотнях', 'тысячах'];
+/** в каком столбике чаще ошибаются и на сколько: пять — это верхняя косточка */
+export const lookAdvice = (answers: readonly Answer[]): string => {
+  const bad = answers.filter((a) => !a.ok && a.given !== null); if (!bad.length) return answers.length ? 'Ни одной ошибки.' : '';
+  const by = [0, 0, 0, 0]; let five = 0;
+  for (const { problem: { answer }, given } of bad) for (let p = 0, a = answer, g = given!; p < 4; p++, a = Math.floor(a / 10), g = Math.floor(g / 10)) if (a % 10 !== g % 10) { by[p]!++; if (Math.abs(a % 10 - g % 10) === 5) five++; }
+  if (five * 2 >= bad.length) return 'Чаще всего теряется верхняя косточка. Она опущена к планке — значит, в столбике есть пять.';
+  const worst = by.indexOf(Math.max(...by));
+  return bad.length > 1 && by[worst]! * 2 > bad.length ? `Чаще всего ошибка в ${COLUMN[worst]}. Задержите взгляд на этом столбике.` : 'Вспоминайте картинку целиком, а потом читайте её слева направо.';
 };

@@ -75,6 +75,7 @@ const createBuild = (ab: AbacusView, e: QuizEvents, split = 0): Quiz => {
       note.className = 'note'; note.textContent = '';
       under.replaceChildren(button('Сначала', 'cap quiet', again), button('Готово', 'cap', check)); watch.start();
     },
+    say: () => false,
     key(ev) {
       if (isEnter(ev)) { if (!ev.repeat) { if (state === 'ask') check(); else if (state === 'wrong' && ready()) go(); } return true; }
       return state === 'ask' && (ev.key === 'Backspace' || ev.key === 'Delete' ? (again(), true) : beadKeys(ab, ev));

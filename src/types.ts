@@ -98,7 +98,7 @@ export interface LessonInfo {
 
 /* ---------- Подходы и ответы ---------- */
 
-export type Mode = 'warmup' | 'examples' | 'flash' | 'lesson' | 'table' | 'tasks';
+export type Mode = 'warmup' | 'examples' | 'flash' | 'lesson' | 'table' | 'tasks' | 'look';
 export type Amount = 10 | 20 | 50 | 'time';
 export type SignChoice = '+' | '±';
 /** Действия в «Примерах»: знаки + - * / % подряд, именно в этом порядке */
@@ -109,6 +109,9 @@ export interface Answer { problem: Problem; given: number | null; ok: boolean; m
 /** Уровень вспышек: сколько миллисекунд на число, сколько чисел, сколько цифр в числе */
 export interface FlashLevel { ms: number; count: number; digits: number; ups: number; fails: number }
 
+/** Уровень образов: сколько столбиков и сколько миллисекунд виден соробан. ups — верных подряд, fails — ошибок подряд */
+export interface LookLevel { digits: number; ms: number; ups: number; fails: number }
+
 export interface SessionResult {
   mode: Mode;
   amount: Amount;
@@ -118,6 +121,8 @@ export interface SessionResult {
   answers: Answer[];
   /** только вспышки: лучший уровень, на котором ответ был верным */
   bestFlash?: FlashLevel | null;
+  /** только образы: лучший уровень, на котором ответ был верным */
+  bestLook?: LookLevel | null;
   /** номер урока, если это зачёт */
   lesson?: number;
 }
@@ -167,12 +172,13 @@ export interface Progress {
   days: DayStat[];
   points: number;
   flash: Record<SignChoice, FlashLevel | null>;
+  look: LookLevel | null;
   records: Records;
   lastAvg: Partial<Record<string, number>>;
   warmupDay: string | null;
   trainDay: string | null;
   tableDay: string | null;
-  settings: { motion: boolean; installSeen: boolean; setup: { amount: Amount; signs: SignChoice; ops: Ops } };
+  settings: { motion: boolean; installSeen: boolean; setup: { amount: Amount; signs: SignChoice; ops: Ops; /** отвечать голосом */ voice: boolean } };
 }
 
 export interface Store {
@@ -185,6 +191,7 @@ export interface Store {
   /** записать один ответ вне подхода (упражнения урока) — только статистика приёмов */
   noteAnswer(a: Answer): void;
   setFlash(signs: SignChoice, l: FlashLevel): void;
+  setLook(l: LookLevel): void;
   setSettings(p: Partial<Progress['settings']>): void;
   /** дней подряд с учётом одного прощённого пропуска в неделю */
   streak(): number;
@@ -202,7 +209,7 @@ export type Tab = 'today' | 'lessons' | 'train' | 'me';
 
 export type Route =
   | { id: 'lesson'; n: number }
-  | { id: 'setup'; mode: 'examples' | 'flash' }
+  | { id: 'setup'; mode: 'examples' | 'flash' | 'look' }
   | { id: 'warmup' }
   | { id: 'examples'; amount: Amount; ops: Ops }
   | { id: 'table' }
@@ -210,6 +217,7 @@ export type Route =
   | { id: 'drill'; all: boolean }
   | { id: 'tasks' }
   | { id: 'flash'; amount: Amount; signs: SignChoice }
+  | { id: 'look'; amount: Amount }
   | { id: 'results'; result: SessionResult; report: SessionReport }
   | { id: 'explain'; answer: Answer }
   | { id: 'kyu'; kyu: number }

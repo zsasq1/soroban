@@ -1,0 +1,287 @@
+//! Addition to tinyasr (not in the original library): recognition of one spoken Russian number, 0..=9999.
+//!
+//! The usual beam compares whole texts, so on one short word ("два", "сто") writing nothing beats every single spelling
+//! ("два", "Два.", "2"). Here the same beam may only write a number, in words or digits; the probabilities of all
+//! spellings of one value are added up, and the value is compared with writing nothing and with the free text.
+
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use super::*;
+
+/// word, value, class: 0 zero, 1 units, 2 teens, 3 tens, 4 hundreds, 5 "thousand", 6 feminine units (only before 5 or alone)
+const WORDS: &[(&str, u32, u8)] = &[
+    ("ноль", 0, 0), ("нуль", 0, 0),
+    ("один", 1, 1), ("два", 2, 1), ("три", 3, 1), ("четыре", 4, 1), ("пять", 5, 1), ("шесть", 6, 1), ("семь", 7, 1), ("восемь", 8, 1), ("девять", 9, 1),
+    ("одна", 1, 6), ("две", 2, 6),
+    ("десять", 10, 2), ("одиннадцать", 11, 2), ("двенадцать", 12, 2), ("тринадцать", 13, 2), ("четырнадцать", 14, 2), ("пятнадцать", 15, 2),
+    ("шестнадцать", 16, 2), ("семнадцать", 17, 2), ("восемнадцать", 18, 2), ("девятнадцать", 19, 2),
+    ("двадцать", 20, 3), ("тридцать", 30, 3), ("сорок", 40, 3), ("пятьдесят", 50, 3), ("шестьдесят", 60, 3), ("семьдесят", 70, 3),
+    ("восемьдесят", 80, 3), ("девяносто", 90, 3),
+    ("сто", 100, 4), ("двести", 200, 4), ("триста", 300, 4), ("четыреста", 400, 4), ("пятьсот", 500, 4), ("шестьсот", 600, 4),
+    ("семьсот", 700, 4), ("восемьсот", 800, 4), ("девятьсот", 900, 4),
+    ("тысяча", 1000, 5), ("тысячи", 1000, 5), ("тысяч", 1000, 5), ("тыща", 1000, 5), ("тыщи", 1000, 5), ("тыщ", 1000, 5),
+];
+
+/// What has been said so far: thousands (None: not yet), the rest, and the smallest class still allowed.
+#[derive(Clone, Copy)]
+struct Part {
+    th: Option<u32>,
+    v: u32,
+    below: u32, // the next word's value must be below this (1000 at the start of a group)
+    any: bool,
+    fem: bool, // "одна", "две": only "тысяча" may follow
+    zero: bool,
+    digits: bool, // the last word was digits
+}
+
+const START: Part = Part { th: None, v: 0, below: 1000, any: false, fem: false, zero: false, digits: false };
+
+fn add_word(p: Part, v: u32, class: u8) -> Option<Part> {
+    if p.zero || (p.fem && class != 5) {
+        return None;
+    }
+    Some(match class {
+        0 if !p.any => Part { zero: true, any: true, ..p },
+        5 if p.th.is_none() && p.v < 10 => Part { th: Some(p.v.max(1)), v: 0, below: 1000, any: true, fem: false, zero: false, digits: false },
+        1 | 2 | 6 if p.below > 10 && (class != 2 || p.below > 20) && !p.digits => Part { v: p.v + v, below: 0, any: true, fem: class == 6, ..p },
+        3 if p.below > 99 && !p.digits => Part { v: p.v + v, below: 20, any: true, ..p },
+        4 if p.below == 1000 && !p.digits => Part { v: v, below: 100, any: true, ..p },
+        _ => return None,
+    })
+}
+
+fn add_digits(p: Part, w: &str) -> Option<Part> {
+    let v: u32 = w.parse().ok()?;
+    if p.zero || p.fem || (w.len() > 1 && w.starts_with('0') && !(p.digits || p.th.is_some()) ) {
+        return None;
+    }
+    if p.digits && p.th.is_none() {
+        // "4 056"
+        return if w.len() == 3 && p.v < 10 && p.v > 0 { Some(Part { th: Some(p.v), v, below: 0, any: true, digits: true, ..p }) } else { None };
+    }
+    if p.th.is_some() {
+        return if p.below == 1000 && w.len() <= 3 && !p.digits { Some(Part { v, below: 0, any: true, digits: true, ..p }) } else { None };
+    }
+    if p.any || w.len() > 4 {
+        return None;
+    }
+    Some(Part { v, below: 0, any: true, zero: v == 0, digits: true, ..p })
+}
+
+/// The value of a whole text; None: not a number. With `prefix`, Some also for the beginning of one.
+fn read(text: &str, prefix: bool) -> Option<u32> {
+    let t = text.trim_start_matches([' ', '\u{2581}']);
+    let low: String = t.chars().flat_map(|c| c.to_lowercase()).map(|c| if c == '\u{2581}' || c == '\u{a0}' { ' ' } else { c }).collect();
+    let body = low.trim_end_matches(['.', '!', '?', '…', ',']);
+    if body.len() != low.len() {
+        // only marks may follow: a closed text
+        return if body.is_empty() || low.len() - body.len() > 3 { None } else { read(body, false) };
+    }
+    if body.is_empty() {
+        return if prefix { Some(0) } else { None };
+    }
+    let mut p = START;
+    let words: Vec<&str> = body.split(' ').collect();
+    for (i, w) in words.iter().enumerate() {
+        let last = i + 1 == words.len();
+        if w.is_empty() {
+            if last && prefix { return Some(0) }
+            return None;
+        }
+        if w.bytes().all(|b| b.is_ascii_digit()) {
+            if last && prefix {
+                // the beginning of a longer one
+                let open = w.len() <= if p.any { 3 } else { 4 };
+                let after = !p.any || (p.digits && p.th.is_none() && p.v > 0 && p.v < 10) || (p.th.is_some() && p.below == 1000 && !p.digits);
+                return if open && after && !p.zero && !p.fem { Some(0) } else { None };
+            }
+            p = add_digits(p, w)?;
+            continue;
+        }
+        if last && prefix {
+            return if WORDS.iter().any(|&(x, v, c)| x.starts_with(w) && add_word(p, v, c).is_some()) { Some(0) } else { None };
+        }
+        let &(_, v, c) = WORDS.iter().find(|&&(x, _, _)| x == *w)?;
+        p = add_word(p, v, c)?;
+    }
+    Some(p.th.unwrap_or(0) * 1000 + p.v)
+}
+
+/// How far (log-probability) behind the best a hypothesis is given up.
+const DROP: f32 = 9.0;
+
+fn lse2(a: f32, b: f32) -> f32 {
+    let (hi, lo) = (a.max(b), a.min(b));
+    hi + (1.0 + exp(lo - hi)).ln()
+}
+
+/// A hypothesis with the text it has written.
+#[derive(Clone)]
+struct H {
+    h: Hyp,
+    text: String,
+}
+
+/// The result: values, best first, with the log-probability of each (all its spellings), that of writing nothing, and
+/// the free text with its own.
+pub struct Heard {
+    pub values: Vec<(u32, f32)>,
+    pub nothing: f32,
+    pub free: String,
+    pub free_logp: f32,
+}
+
+impl Model {
+    /// The tokens that may ever be a part of a number.
+    fn number_pieces(&self, ids: &[u32]) -> Vec<(usize, String)> {
+        let mut out = Vec::new();
+        for (k, &id) in ids.iter().enumerate() {
+            let Some(p) = self.pieces.get(id as usize) else { continue };
+            if id == 0 || p.is_empty() {
+                continue;
+            }
+            let low: String = p.chars().flat_map(|c| c.to_lowercase()).collect();
+            let core = low.trim_matches(['\u{2581}', '.', '!', '?', '…', ',']);
+            let ok = core.is_empty() && !low.is_empty()
+                || core.bytes().all(|b| b.is_ascii_digit())
+                || !core.contains('\u{2581}') && WORDS.iter().any(|w| w.0.contains(core));
+            if ok {
+                out.push((k, p.clone()));
+            }
+        }
+        out
+    }
+
+    pub fn number(&self, audio: &[f32], lang: usize, beam: usize) -> Option<Heard> {
+        let (enc, t) = self.encode_audio(audio, lang)?;
+        let ep = self.joiner.enc.apply(&enc, t);
+        let (out, ids) = &self.joiner.out[lang];
+        let cand = self.number_pieces(ids);
+        let blank = ids.iter().position(|&i| i == 0)?;
+        let mut next: BTreeMap<String, Vec<usize>> = BTreeMap::new(); // text -> places in `cand` that may follow
+        let mut ihc = IhCache::default();
+        let tdt = self.dur.is_some();
+        let mut buckets: Vec<Vec<H>> = (0..=t).map(|_| Vec::new()).collect(); // [t]: done
+        buckets[0] = self.start_beam(lang).into_iter().map(|h| H { h, text: String::new() }).collect();
+        let push = |l: &mut Vec<H>, x: H| match l.iter_mut().find(|o| o.h.toks.len() == x.h.toks.len() && o.h.toks.iter().zip(&x.h.toks).all(|(a, b)| a.id == b.id)) {
+            Some(o) => o.h.logp = lse2(o.h.logp, x.h.logp),
+            None => l.push(x),
+        };
+        let (mut lt, mut ld) = (Vec::<f32>::new(), Vec::<f32>::new());
+        let lsm = |v: &[f32], dst: &mut Vec<f32>| {
+            let l = crate::kernels::log_sum_exp(v, v.iter().cloned().fold(f32::MIN, f32::max));
+            dst.clear();
+            dst.extend(v.iter().map(|x| x - l));
+        };
+        for i in 0..t {
+            let mut cur = core::mem::take(&mut buckets[i]);
+            for _ in 0..=TDT_MAX_SYM {
+                if cur.is_empty() {
+                    break;
+                }
+                // the best ones; the one that has written nothing always stays (its probability is compared at the end)
+                cur.sort_by(|a, b| b.h.logp.total_cmp(&a.h.logp));
+                if cur.len() > beam {
+                    if let Some(e) = cur.iter().position(|x| x.text.is_empty()).filter(|&e| e >= beam) {
+                        cur.swap(beam - 1, e);
+                    }
+                    cur.truncate(beam);
+                }
+                let least = cur.iter().map(|x| x.h.logp).fold(f32::MIN, f32::max) - DROP;
+                cur.retain(|x| x.h.logp > least || x.text.is_empty());
+                let pend: Vec<u32> = cur.iter().filter(|x| x.h.pending).map(|x| x.h.toks.last().unwrap().id).collect();
+                let mut decs: Vec<&mut Decoding> = cur.iter_mut().filter(|x| x.h.pending).map(|x| { x.h.pending = false; &mut x.h.dec }).collect();
+                self.advance_batch(&mut decs, &pend, &mut ihc);
+                let n = cur.len();
+                let rows = self.joint_rows(&ep, i, &cur.iter().map(|x| &x.h.dec).collect::<Vec<_>>());
+                let la = out.apply(&rows, n);
+                let da = self.dur.as_ref().map(|d| d.apply(&rows, n));
+                let vn = la.len() / n;
+                let mut stay = Vec::new();
+                for (j, x) in cur.iter().enumerate() {
+                    lsm(&la[j * vn..(j + 1) * vn], &mut lt);
+                    ld.clear();
+                    match &da {
+                        Some(d) => { let dn = d.len() / n; lsm(&d[j * dn..(j + 1) * dn], &mut ld) }
+                        None => ld.extend([0.0, f32::NEG_INFINITY]),
+                    }
+                    let mut put = |x: H, d: usize, stay: &mut Vec<H>| if d == 0 { push(stay, x) } else { push(&mut buckets[(i + d).min(t)], x) };
+                    // nothing here: on by 1..
+                    if tdt {
+                        for (d, &l) in ld.iter().enumerate().skip(1) {
+                            let mut y = x.clone();
+                            y.h.logp += lt[blank] + l;
+                            put(y, d, &mut stay);
+                        }
+                    } else {
+                        let mut y = x.clone();
+                        y.h.logp += lt[blank];
+                        put(y, 1, &mut stay);
+                    }
+                    let follow = next.entry(x.text.clone()).or_insert_with(|| {
+                        (0..cand.len()).filter(|&c| { let mut s = x.text.clone(); s.push_str(&cand[c].1); read(&s, true).is_some() }).collect()
+                    });
+                    let mut top: Vec<(f32, usize)> = follow.iter().map(|&c| (lt[cand[c].0], c)).collect();
+                    top.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    // (a hypothesis still without a word keeps its likeliest beginnings, however unlikely)
+                    let far = top.first().map_or(0.0, |t| t.0) - DROP;
+                    for &(l, c) in top.iter().take(beam).filter(|t| t.0 > far && (x.text.is_empty() || t.0 > -2.0 * DROP)) {
+                        for (d, &m) in ld.iter().enumerate() {
+                            if m < -DROP { continue }
+                            let mut y = x.clone();
+                            y.h.logp += l + m;
+                            y.h.toks.push(Token { id: ids[cand[c].0], frame: i as u32, logp: l });
+                            y.h.pending = true;
+                            y.text.push_str(&cand[c].1);
+                            put(y, d, &mut stay);
+                        }
+                    }
+                }
+                cur = stay;
+            }
+            for x in cur {
+                push(&mut buckets[i + 1], x);
+            }
+        }
+        let mut nothing = f32::NEG_INFINITY;
+        let mut values: Vec<(u32, f32)> = Vec::new();
+        for x in &buckets[t] {
+            if x.text.is_empty() {
+                nothing = lse2(nothing.max(-1e9), x.h.logp);
+            } else if let Some(v) = read(&x.text, false) {
+                match values.iter_mut().find(|o| o.0 == v) {
+                    Some(o) => o.1 = lse2(o.1, x.h.logp),
+                    None => values.push((v, x.h.logp)),
+                }
+            }
+        }
+        values.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut dec = Decoding::new(self, lang);
+        let g = match &self.dur {
+            Some(d) => self.greedy_tdt(d, &enc, t, lang, &mut dec, 0),
+            None => self.greedy(&enc, t, lang, &mut dec, 0),
+        };
+        let free: String = g.iter().filter_map(|k| self.pieces.get(k.id as usize)).map(|s| s.as_str()).collect::<String>().replace('\u{2581}', " ");
+        Some(Heard { values, nothing, free, free_logp: g.iter().map(|k| k.logp).sum() })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+
+    #[test]
+    fn numbers() {
+        for (s, v) in [("Сорок семь.", 47), ("47", 47), ("▁47.", 47), ("сто", 100), ("Тысяча", 1000), ("одна тысяча пять", 1005), ("4 056", 4056), ("4▁тысячи▁56", 4056),
+            ("девять тысяч девятьсот девяносто девять", 9999), ("двести", 200), ("две", 2), ("ноль", 0), ("0.", 0), ("100...", 100), ("двенадцать", 12), ("сто десять", 110), ("две тысячи", 2000)] {
+            assert_eq!(read(s, false), Some(v), "{s}");
+            let c: Vec<char> = s.chars().collect();
+            for k in 0..=c.len() { let p: String = c[..k].iter().collect(); assert!(read(&p, true).is_some(), "{p}"); }
+        }
+        for s in ["", "сорок десять", "семь сорок", "пять шесть", "47 47", "047", "двадцать двенадцать", "привет", "две семь", "сорок тысяч", "ноль пять", "12345", "47 семь", "десять пять"] {
+            assert_eq!(read(s, false), None, "{s}");
+        }
+    }
+}

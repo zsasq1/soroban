@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { extname, join } from 'node:path';
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
@@ -11,10 +11,16 @@ const out = arg('--out') ?? 'docs';
 const loader = { '.svg': 'dataurl', '.webp': 'dataurl', '.bin': 'base64' };
 const common = { bundle: true, minify: true, charset: 'utf8', target: ['safari16.4', 'chrome111'], loader, legalComments: 'none', logLevel: 'warning' };
 
+/** нейросеть для ответа голосом: страница качает её только по просьбе, в офлайн-список она не входит. Имя по содержимому: обновление сайта не заставит качать её снова */
+const pack = await Promise.all(['ear', 'words', 'voice'].map(async (n) => { const from = `speech/pack/${n}.gz`, b = await readFile(from), hash = createHash('sha256').update(b).digest('hex'); return { from, file: `speech/${n}-${hash.slice(0, 8)}.gz`, zip: b.length, raw: gunzipSync(b).length, hash }; }));
+const PACK = JSON.stringify(pack.map(({ from, ...f }) => f));
+
 export async function make() {
   await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true });
   await Promise.all([
-    build({ ...common, entryPoints: ['src/app.ts'], outfile: join(out, 'app.js'), format: 'iife' }),
+    build({ ...common, entryPoints: ['src/app.ts'], outfile: join(out, 'app.js'), format: 'iife', define: { PACK } }),
+    build({ ...common, entryPoints: ['src/voice.ts'], outfile: join(out, 'voice.js'), format: 'iife' }),
+    build({ ...common, entryPoints: ['src/mic.ts'], outfile: join(out, 'mic.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/hand.ts'], outfile: join(out, 'hand.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/fps.ts'], outfile: join(out, 'fps.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/style.css'], outfile: join(out, 'style.css') }),
@@ -28,6 +34,7 @@ export async function make() {
   await writeFile(page, (await readFile(page, 'utf8')).replace('<html lang="ru">', `<html lang="ru" data-v="${v}" data-built="${built}">`)
     // номер версии в адресе: Safari держит файлы в памяти и к новой странице мог подставить старый скрипт
     .replace('src="app.js"', `src="app.js?v=${v}"`).replace('href="style.css"', `href="style.css?v=${v}"`));
+  await mkdir(join(out, 'speech'), { recursive: true }); await Promise.all([...pack.map((f) => cp(f.from, join(out, f.file))), ...['LICENSE', 'LICENSE-silero'].map((f) => cp(`speech/${f}`, join(out, `speech/${f}.txt`)))]);
   await writeFile(join(out, 'version.json'), JSON.stringify({ v, files: list }));
   await build({ ...common, entryPoints: ['src/sw.ts'], outfile: join(out, 'sw.js'), format: 'iife', define: { FILES: JSON.stringify(list), VERSION: JSON.stringify(v) } });
   const kb = async (f) => +(gzipSync(await readFile(join(out, f))).length / 1024).toFixed(1);

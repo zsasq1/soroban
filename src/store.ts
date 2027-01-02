@@ -1,7 +1,7 @@
 /* Хранение прогресса: localStorage, серия дней, очки, рекорды, копия в файл */
-import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, Mode, Ops, Progress, RuleStat, SessionReport, SessionResult, SignChoice, Store } from './types.ts';
+import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, LookLevel, Mode, Ops, Progress, RuleStat, SessionReport, SessionResult, SignChoice, Store } from './types.ts';
 import { LESSONS, kyuAfter } from './course.ts';
-import { advice, tableAdvice } from './adaptive.ts';
+import { advice, lookAdvice, tableAdvice } from './adaptive.ts';
 import { pairOf } from './tasks.ts';
 import { plural, sec } from './ui.ts';
 
@@ -24,8 +24,8 @@ export interface Saved extends Progress {
   older: number;
 }
 export const empty = (): Saved => ({
-  v: 1, done: 0, draft: null, rules: {}, skills: {}, table: {}, days: [], points: 0, flash: { '+': null, '±': null }, records: { flash: {}, examples: {}, streak: 0 },
-  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '±', ops: '+-' } }, lessonDay: null, older: 0,
+  v: 1, done: 0, draft: null, rules: {}, skills: {}, table: {}, days: [], points: 0, flash: { '+': null, '±': null }, look: null, records: { flash: {}, examples: {}, streak: 0 },
+  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '±', ops: '+-', voice: false } }, lessonDay: null, older: 0,
 });
 
 /* ---------- Даты: только строки «2027-01-31», поэтому перевод часов ничего не сдвигает ---------- */
@@ -97,6 +97,8 @@ const check = (x: Obj): { data: Saved; bad: string[] } => {
     if (!fl || fl[s] !== null) need('вспышки', !!l && within(l.ms, 1, MAX_MS) && int(l.count, 1, 1000) && int(l.digits, 1, 9) && int(l.ups, 0, BIG) && int(l.fails, 0, BIG),
       () => { const { ms, count, digits, ups, fails } = l as unknown as FlashLevel; p.flash[s] = { ms, count, digits, ups, fails }; });
   }
+  // образов нет в прогрессе, записанном до них
+  if (x.look !== undefined && x.look !== null) { const l = obj(x.look); need('образы', !!l && within(l.ms, 1, MAX_MS) && int(l.digits, 1, 4) && int(l.ups, 0, BIG) && int(l.fails, 0, BIG), () => { const { digits, ms, ups, fails } = l as unknown as LookLevel; p.look = { digits, ms, ups, fails }; }); }
   const rec = obj(x.records) ?? {}, time = (y: unknown): boolean => within(y, 1, LONG);
   dict('рекорды', rec.flash, /^[1-9]\d{0,2}$/, time, (k, y) => p.records.flash[k] = y);
   dict('рекорды', rec.examples, /^(10|20|50|time)x?$/, time, (k, y) => p.records.examples[k] = y);
@@ -111,6 +113,7 @@ const check = (x: Obj): { data: Saved; bad: string[] } => {
   need('настройки', isSigns(setup.signs), () => p.settings.setup.signs = setup.signs as SignChoice);
   if (setup.ops === undefined) p.settings.setup.ops = p.settings.setup.signs === '+' ? '+' : '+-';
   else need('настройки', typeof setup.ops === 'string' && OPS.test(setup.ops), () => p.settings.setup.ops = setup.ops as Ops);
+  if (setup.voice !== undefined) need('настройки', typeof setup.voice === 'boolean', () => p.settings.setup.voice = setup.voice as boolean);
   return { data: p, bad: [...lost] };
 };
 const parse = (text: string): Obj | null => { try { return obj(JSON.parse(text)); } catch { return null; } };
@@ -199,7 +202,7 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
   };
 
   const addDay = (r: SessionResult, ok: number): void => {
-    const date = today(), timed = r.mode === 'flash' ? [] : r.answers.filter((a) => a.problem.terms.length > 1);
+    const date = today(), timed = r.mode === 'flash' || r.mode === 'look' ? [] : r.answers.filter((a) => a.problem.terms.length > 1);
     let d = data.days.find((x) => x.date === date);
     if (!d) { d = { date, ok: 0, all: 0, ms: 0, sessions: 0, timed: 0 }; data.days = [...data.days, d].sort((a, b) => a.date < b.date ? -1 : 1); }
     d.timed = (d.timed ?? d.all) + timed.length; d.ok += ok; d.all += r.answers.length; d.sessions++;
@@ -236,6 +239,7 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
     saveDraft(d) { change(() => { data.draft = d && { ...d }; }); },
     noteAnswer(a) { change(() => note(a, a.problem.terms.length > 1)); },
     setFlash(signs, l) { change(() => { data.flash[signs] = { ...l }; }); },
+    setLook(l) { change(() => { data.look = { ...l }; }); },
     setSettings(p) { change(() => { data.settings = { ...data.settings, ...p }; }); },
     finish(r) {
       const all = r.answers.length, ok = r.answers.filter((a) => a.ok).length;
@@ -247,12 +251,12 @@ export const createStore = (storage?: Disk | null, now: () => Date = () => new D
         for (const a of r.answers) note(a, r.mode !== 'flash' && a.problem.terms.length > 1);
         addDay(r, ok);
         const points = r.answers.reduce((s, a) => s + price(a), 0) + (r.mode === 'lesson' && ok / all >= PASS ? 50 : 0);
-        data.points = Math.min(BIG, data.points + points); data.lastAvg[key] = avgMs;
+        data.points = Math.min(BIG, data.points + points); if (r.mode !== 'look') data.lastAvg[key] = avgMs;
         if (r.mode === 'warmup') data.warmupDay = today();
-        if (r.mode === 'examples' || r.mode === 'flash' || r.mode === 'tasks') data.trainDay = today();
+        if (r.mode === 'examples' || r.mode === 'flash' || r.mode === 'tasks' || r.mode === 'look') data.trainDay = today();
         if (r.mode === 'table') data.tableDay = today();
         data.records.streak = Math.max(data.records.streak, streak());
-        report = { ok, all, avgMs, prevAvgMs, record: record(r, ok, avgMs), points, streak: streak(), advice: r.mode === 'table' ? tableAdvice(data.table) : advice(r.answers, data.rules, (r.mode === 'examples' || r.mode === 'flash') && r.amount !== 'time') };
+        report = { ok, all, avgMs, prevAvgMs, record: record(r, ok, avgMs), points, streak: streak(), advice: r.mode === 'table' ? tableAdvice(data.table) : r.mode === 'look' ? lookAdvice(r.answers) : advice(r.answers, data.rules, (r.mode === 'examples' || r.mode === 'flash') && r.amount !== 'time') };
       });
       return report;
     },

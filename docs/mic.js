@@ -1,0 +1,1 @@
+"use strict";(()=>{registerProcessor("mic",class extends AudioWorkletProcessor{buf=new Float32Array(1024);n=0;to=null;constructor(){super(),this.port.onmessage=s=>{this.to=s.data}}process([s]){let e=s?.[0];return e&&(this.buf.set(e,this.n),this.n+=e.length,this.n+e.length>this.buf.length&&(this.to?.postMessage(this.buf.slice(0,this.n)),this.n=0)),!0}});})();

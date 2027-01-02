@@ -8,6 +8,7 @@ import { freeScreen, setupScreen, trainTab } from './screens/train.ts';
 import { sessionScreen } from './screens/session.ts';
 import { tableScreen } from './screens/table.ts';
 import { flashScreen } from './screens/flash.ts';
+import { lookScreen } from './screens/look.ts';
 import { explainScreen, resultsScreen } from './screens/results.ts';
 import { lessonsTab } from './screens/lessons.ts';
 import { lessonScreen } from './screens/lesson.ts';
@@ -26,6 +27,7 @@ const make = (nav: Nav, r: Route): Screen => {
     case 'setup': return setupScreen(nav, r);
     case 'warmup': case 'examples': case 'drill': case 'tasks': return sessionScreen(nav, r);
     case 'flash': return flashScreen(nav, r);
+    case 'look': return lookScreen(nav, r);
     case 'results': return resultsScreen(nav, r);
     case 'explain': return explainScreen(nav, r);
     case 'kyu': return kyuScreen(nav, r);

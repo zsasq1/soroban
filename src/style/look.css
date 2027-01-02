@@ -1,0 +1,40 @@
+/* ---------- Образы ---------- */
+.look .cell{justify-content:flex-start}
+.look .cell .quiz{flex:0 0 56px}
+.look .heard{height:24px;margin:6px 0 0;text-align:center;font-size:15px;color:var(--dim)}
+.look .heard span{display:inline-block}
+/* микрофон: кольцо — громкость голоса, его видно, даже когда число не узнано */
+.ear{position:absolute;z-index:1;left:0;top:4px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:var(--on-pine)}
+.ear[hidden]{display:none}
+/* ответ уже дан: слушать нечего, а двум длинным числам нужно место */
+.ear{transition:opacity 160ms ease}
+.quiz:has(.wrong)~.ear{opacity:0;pointer-events:none}
+.ear::before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;background:var(--pine);transition:opacity 200ms ease}
+.ear i{position:absolute;inset:4px;z-index:-2;border-radius:50%;background:var(--pine);opacity:.28}
+.ear svg{height:22px;transition:opacity 200ms ease}
+.ear.wait svg{opacity:.5}
+.ear[aria-pressed=false]{color:var(--dim)}
+.ear[aria-pressed=false]::before{opacity:0}
+.ear[aria-pressed=false] i{background:var(--soft);opacity:1}
+/* выключен: перечёркнут */
+.ear::after{content:"";position:absolute;width:2px;height:30px;border-radius:1px;background:currentColor;transform:rotate(-42deg) scaleY(0);transition:transform 200ms var(--out)}
+.ear[aria-pressed=false]::after{transform:rotate(-42deg)}
+
+/* перед стартом: нейросеть */
+.voice .row{min-height:64px}
+.get{flex:none;padding:0 14px;height:34px;line-height:34px;border-radius:17px;background:var(--soft);font-size:15px;font-weight:600;color:var(--pine)}
+.voice .bar{flex:none;width:84px;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.voice .bar i{display:block;height:100%;border-radius:3px;background:var(--pine);transform:scaleX(0);transform-origin:0 50%}
+
+/* в «Тренировке» шесть строк */
+.five .big{min-height:clamp(62px,(100dvh - var(--tabs) - 150px)/6,84px)}
+
+/* широкий экран и телефон набок: микрофон под ответом, рядом ему тесно */
+@media (min-width:900px),(min-width:640px) and (max-height:500px){
+  .look .cell{align-items:center}
+  .look .cell .quiz{flex-basis:auto;min-height:56px}
+  .look .heard{order:2}
+  .ear{order:3;position:relative;left:auto;top:auto;flex:none;margin-top:12px}
+}
+@media (min-width:900px){.look .cell .quiz{min-height:88px}}
+@media (min-width:640px) and (max-height:500px){.narrow>.opts~.group{grid-area:3/2}}

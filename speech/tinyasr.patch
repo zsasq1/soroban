@@ -1,0 +1,34 @@
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -1321,6 +1321,11 @@
+ /// Most zero-duration tokens on one frame in TDT greedy before it is forced on (the server scorer's max_sym).
+ const TDT_MAX_SYM: usize = 5;
+ 
++#[path = "number.rs"]
++mod number;
++pub use number::Heard;
++
++
+ /// One beam-search hypothesis: decoder state, total log-probability, tokens, context graph state.
+ #[derive(Clone)]
+ pub struct Hyp {
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -304,5 +304,17 @@
+             let e = one_lang(&m, lang).unwrap_err();
+             assert!(e.contains(why) && e.contains("en, ru, uk") && e.contains("tinylid_detect"), "{lang:?}: {e}");
+         }
++    }
++}
++
++/// Addition (see number.rs): one spoken Russian number, and the VAD for the page's own end of speech.
++impl Models {
++    pub fn number(&self, pcm: &[f32], beam: usize) -> Option<model::Heard> {
++        let lang = self.asr.langs.iter().position(|l| l.code == "ru")?;
++        self.with_threads(|| self.asr.number(pcm, lang, beam))
+     }
++    pub fn speech(&self, st: &mut VadState, x: &[f32]) -> f32 {
++        self.vad.chunk(st, x)
++    }
+ }
++pub use model::Heard;
