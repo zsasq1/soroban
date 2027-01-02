@@ -132,5 +132,4 @@
 .opts.many button{font-size:22px}
 .opts.many button::before{transform:scale(.86);transition:opacity 160ms ease,transform 220ms var(--out)}
 .opts.many [aria-pressed=true]::before{transform:none}
-.lvl{display:flex;justify-content:space-between;gap:12px}
 .f2.s{font-size:16px}

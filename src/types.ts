@@ -249,6 +249,8 @@ export interface Screen {
   stop?(): void;
   /** клавиатура на Mac; true — клавиша использована */
   key?(e: KeyboardEvent): boolean;
+  /** нажали на уже открытую вкладку */
+  again?(): void;
 }
 
 /* ---------- Соробан ---------- */

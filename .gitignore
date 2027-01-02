@@ -3,3 +3,4 @@ mockup/
 .DS_Store
 *.log
 .claude/
+__pycache__/

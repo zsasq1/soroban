@@ -89,7 +89,7 @@ class App implements Nav {
   private lock(): void { const on = !!this.full; this.body.inert = this.bar.inert = on; if (this.full) this.full.el.inert = !!this.top || !!this.sh; if (this.top) this.top.s.el.inert = !!this.sh; }
   private dialog(s: Screen): void { s.el.setAttribute('role', 'dialog'); s.el.setAttribute('aria-modal', 'true'); s.el.tabIndex = -1; }
 
-  tab(t: Tab): void { if (this.full) this.close(); const same = this.cur === t && !!this.page; this.cur = t; this.draw(same); }
+  tab(t: Tab): void { if (this.full) this.close(); const same = this.cur === t && !!this.page; if (same && this.page!.again) { this.page!.again(); return; } this.cur = t; this.draw(same); }
 
   open(r: Route, from?: Element | null): void {
     const had = this.full, calm = this.calm();

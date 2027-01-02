@@ -14,6 +14,9 @@ export const icon = {
   del: svg(31, 24, '31 24', '<path d="M10 2h16a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H10L2 12Z"/><path d="m15 8.5 7 7m0-7-7 7"/>'),
   mic: svg(20, 24, '20 24', '<rect x="6.5" y="1.5" width="7" height="12.5" rx="3.5"/><path d="M2.5 11a7.5 7.5 0 0 0 15 0M10 18.5v4"/>'),
   arrow: svg(22, 14, '22 14', '<path d="M2 7h18M14.5 1.5 20 7l-5.5 5.5"/>', 2.2),
+  safe: svg(13, 16, '13 16', '<path d="M3.1 6.8V4.9a3.4 3.4 0 0 1 6.8 0v1.9M2.3 6.8h8.4a1.5 1.5 0 0 1 1.5 1.5v5.4a1.5 1.5 0 0 1-1.5 1.5H2.3a1.5 1.5 0 0 1-1.5-1.5V8.3a1.5 1.5 0 0 1 1.5-1.5Z"/>', 1.3, 'chev'),
+  play: '<svg width="19" height="19" viewBox="0 0 19 19" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M5.2 3.5v12L15.5 9.5Z"/></svg>',
+  up: svg(16, 18, '16 18', '<path d="M8 16.5V2M2 7.8l6-6 6 6"/>', 2.2),
   lock: '<svg class="chev" width="13" height="16" viewBox="0 0 13 16" fill="currentColor" aria-hidden="true"><path d="M2 6.5V5a4.5 4.5 0 0 1 9 0v1.5h.5A1.5 1.5 0 0 1 13 8v6.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 0 14.5V8a1.5 1.5 0 0 1 1.5-1.5Zm1.8 0h5.4V5a2.7 2.7 0 0 0-5.4 0Z"/></svg>',
 };
 

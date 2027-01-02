@@ -69,15 +69,6 @@
   .task .note{height:32px;font-size:17px}
 }
 
-/* ---------- Список уроков ---------- */
-.course h1{margin-bottom:0}
-.course h3 span{display:block}
-.course .ok{color:var(--pine);flex:none}
-.course .here{font-weight:600}
-.up{animation:appear 260ms ease calc(min(var(--i,0),12)*22ms) backwards}
-.lit{animation:unfold 360ms var(--out) calc(min(var(--i,0),12)*22ms) backwards}
-.lit>*{animation:unfold-in 360ms var(--glide) calc(min(var(--i,0),12)*22ms) backwards}
-
 /* ---------- Замок и волна ---------- */
 .bolt{display:grid;place-items:center;flex:none}
 .bolt>*{grid-area:1/1}
