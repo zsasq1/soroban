@@ -107,6 +107,10 @@ html.calm .ans .mine::before{animation:none}
 }
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
 .pair .cap:disabled{opacity:.4}
+/* верно: кнопка заполняется и сработает сама */
+.cap.auto{position:relative;overflow:hidden}
+.cap.auto::after{content:"";position:absolute;inset:0;background:currentColor;opacity:.2;transform-origin:0 50%;animation:fill-up var(--wait) linear both}
+@keyframes fill-up{from{transform:scaleX(0)}}
 
 /* ---------- Вкладка и экран перед стартом ---------- */
 .big{display:flex;align-items:center;gap:16px;width:100%;min-height:112px;padding:0 20px;background:var(--card);border-radius:26px;text-align:left;margin-bottom:12px}

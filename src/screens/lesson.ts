@@ -156,7 +156,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     // деление: под соробаном подписаны ответ и остаток
     const q = cols - 1 - slots, marks = split ? createMarks(q, slots) : null; if (marks) ab.el.append(marks.el);
     const mid = el(`<div class="mid${split ? ' low' : ''}"></div>`), acts = el('<div class="mini-acts"></div>'), say = el('<div class="say"><div class="now-step" aria-live="polite"></div></div>'), pair = el('<div class="pair"></div>'), now = $(say, '.now-step');
-    const back = button('Назад', 'cap quiet', () => go(-1)), next = button('Дальше', 'cap', () => go(1));
+    const back = button('Назад', 'cap quiet', () => tap(-1)), next = button('Дальше', 'cap', () => tap(1));
     // когда крупно стоит формула, над ней мелко сам пример
     const about = (x: LessonStep): string => !two && x.add && x.eq !== expr([x.at, ...x.add]) ? `<p class="of">${expr([x.at, ...x.add])} = ${num(goalOf(x))}</p>` : '';
     const html = (eq: string, text: string, ok = false, rich = eq): string => `<p class="eq${ok ? ' ok' : ''}" style="--em:${wideOf(eq).toFixed(2)}">${rich}</p><p>${nb(text)}</p>`, task = (x: LessonStep): string => about(x) + html(x.eq, x.text, false, x.rich), good = (x: LessonStep): string => html(two ? 'Верно' : `${num(goalOf(x))}, верно`, x.done ?? '', true);
@@ -164,7 +164,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     for (const x of steps) for (const t of [task(x), ...(x.done ? [good(x)] : [])]) say.prepend(el(`<div class="sizer" aria-hidden="true">${t}</div>`));
     mid.append(ab.el); pair.append(back, next);
     /** turn меняется с каждым шагом и нажатием: прежний показ узнаёт по нему, что он больше не нужен */
-    let at = Math.min(from, steps.length - 1), turn = 0, made = 0, resets = 0;
+    let at = Math.min(from, steps.length - 1), turn = 0, made = 0, resets = 0, jumped = -1e4;
     const solved = new Set(Array.from({ length: at }, (_, i) => i)), cur = (): LessonStep => steps[at]!;
     const text = (h: string) => now.replaceChildren(el(`<div class="swap">${h}</div>`));
 
@@ -187,11 +187,16 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     function moved(v: number): void {
       const x = cur(); if (x.do !== 'try') return; made++; live();
       if (v !== goalOf(x)) return tryActs();
-      turn++; solved.add(at); ab.setTouch(false); acts.replaceChildren(); text(good(x)); next.disabled = false;
+      turn++; solved.add(at); ab.setTouch(false); acts.replaceChildren(); text(good(x)); next.disabled = false; void onward(x);
     }
+    /** верно: дальше само, «Дальше» тем временем заполняется. Где есть что прочитать, ждём дольше */
+    const onward = async (x: LessonStep) => {
+      const my = turn, wait = 1100 + 55 * (x.done?.length ?? 0); if (!nav.calm()) { next.style.setProperty('--wait', `${wait}ms`); next.classList.add('auto'); }
+      await life.sleep(wait); if (my === turn) { jumped = performance.now(); go(1); }
+    };
     const draw = () => {
       const x = cur(); turn++; made = resets = 0; ab.stop(); text(task(x)); ab.setTouch(x.do === 'try');
-      back.disabled = !at; next.disabled = x.do === 'try' && !solved.has(at); acts.replaceChildren();
+      back.disabled = !at; next.disabled = x.do === 'try' && !solved.has(at); next.classList.remove('auto'); acts.replaceChildren();
       if (x.do === 'show') {
         const fast = button('Быстрее', '', () => { slow = !slow; fast.setAttribute('aria-pressed', String(!slow)); void play(150); }); fast.setAttribute('aria-pressed', String(!slow));
         acts.append(button('Показать ещё раз', '', () => void play(150)), fast); void play(450);
@@ -199,11 +204,13 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       save('show', at); bar('show', at / shown);
     };
     const go = (by: number) => { if (at + by < 0) return; if (at + by >= steps.length) return intro(after('show')); at += by; draw(); };
+    /** палец мог опоздать к шагу, который только что сменился сам: такое нажатие не считаем */
+    const tap = (by: number) => { if (performance.now() - jumped > 500) go(by); };
     return {
       lay: 'show', nodes: [mid, acts, say, pair], start: draw, stop() { turn++; life.end(); ab.stop(); ab.destroy(); },
       key(e) {
         if (cur().do === 'try' && (/Up|Down/.test(e.key) || ab.el.contains(document.activeElement)) && beadKeys(ab, e)) return true;
-        return arrows(e, (by) => { if (by < 0 || !next.disabled) go(by); });
+        return arrows(e, (by) => { if (by < 0 || !next.disabled) tap(by); });
       },
     };
   };
