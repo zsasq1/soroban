@@ -53,11 +53,13 @@ const lookStart = (digits: number): number => 900 + 400 * digits;
 const LOOK_FAST = 300;
 /** двузначные проходят в уроке 3, больше четырёх столбиков взглядом не взять */
 export const lookDigits = (done: number): number => done < 3 ? 1 : 4;
-export const firstLook = (done: number): LookLevel => { const digits = Math.min(2, lookDigits(done)); return { digits, ms: lookStart(digits), ups: 0, fails: 0 }; };
+/** после урока 3 меньше двух столбиков не бывает: один уже слишком лёгкий */
+export const lookLeast = (done: number): number => Math.min(2, lookDigits(done));
+export const firstLook = (done: number): LookLevel => { const digits = lookLeast(done); return { digits, ms: lookStart(digits), ups: 0, fails: 0 }; };
 /** Два верных подряд — показ короче на пятую часть, на пределе — на столбик больше. Ошибка удлиняет показ, две подряд на самом медленном убирают столбик */
 export const nextLook = (l: LookLevel, ok: boolean, done: number): LookLevel => {
   const top = lookStart(l.digits), round = (ms: number): number => Math.round(ms / 50) * 50;
-  if (!ok) return l.fails && l.ms >= top && l.digits > 1 ? { digits: l.digits - 1, ms: round(lookStart(l.digits - 1) * 0.7), ups: 0, fails: 0 } : { ...l, ms: Math.min(top, round(l.ms * 1.25)), ups: 0, fails: l.fails + 1 };
+  if (!ok) return l.fails && l.ms >= top && l.digits > lookLeast(done) ? { digits: l.digits - 1, ms: round(lookStart(l.digits - 1) * 0.7), ups: 0, fails: 0 } : { ...l, ms: Math.min(top, round(l.ms * 1.25)), ups: 0, fails: l.fails + 1 };
   if (l.ups < 1) return { ...l, ups: l.ups + 1, fails: 0 };
   // к концу двузначных полсекунды уже хватает: дальше полезнее третий столбик, чем ещё более короткий показ
   const enough = l.digits < lookDigits(done) ? 250 + 150 * l.digits : LOOK_FAST;

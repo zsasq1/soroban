@@ -12,7 +12,7 @@ test('уровень растёт от двузначных до четырёх�
   for (let i = 0; i < 200; i++) { l = nextLook(l, true, 30); seen.add(l.digits); assert.ok(l.ms >= 300 && l.ms <= 2500, String(l.ms)); assert.ok(l.digits <= 4); }
   assert.deepEqual([...seen], [2, 3, 4]); assert.equal(l.ms, 300);
   for (let i = 0; i < 200; i++) l = nextLook(l, false, 30);
-  assert.equal(l.digits, 1);
+  assert.equal(l.digits, 2); assert.equal(l.ms, 1700); // на один столбик не возвращаемся
 });
 test('до урока 3 только один столбик', () => { let l = firstLook(1); for (let i = 0; i < 100; i++) { l = nextLook(l, true, 1); assert.equal(l.digits, 1); } assert.equal(l.ms, 300); });
 test('одна ошибка удлиняет показ, но не убирает столбик', () => { const a: LookLevel = { digits: 3, ms: 1000, ups: 1, fails: 0 }, b = nextLook(a, false, 30); assert.ok(b.ms > a.ms && b.digits === 3 && b.fails === 1 && b.ups === 0); });

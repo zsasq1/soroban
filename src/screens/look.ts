@@ -1,7 +1,7 @@
 /* Образы: соробан виден мгновение, число называют вслух или набирают */
 import type { Answer, LookLevel, Nav, Problem, Route, Screen, SessionResult } from '../types.ts';
 import { createAbacus } from '../abacus.ts';
-import { firstLook, lookDigits, lookNumber, nextLook } from '../adaptive.ts';
+import { firstLook, lookDigits, lookLeast, lookNumber, nextLook } from '../adaptive.ts';
 import { type Ear, listen } from '../ear.ts';
 import { $, Life, el, icon, topBar } from '../ui.ts';
 import { createQuiz } from './pad.ts';
@@ -9,7 +9,7 @@ import { createLimit } from './session.ts';
 import { SEC, secWords } from './train.ts';
 
 const SIZES = ['', 'однозначные', 'двузначные', 'трёхзначные', 'четырёхзначные'];
-export const lookLevel = (nav: Nav): LookLevel => { const { look, done } = nav.store.data, l = look ?? firstLook(done); return l.digits > lookDigits(done) ? firstLook(done) : l; };
+export const lookLevel = (nav: Nav): LookLevel => { const { look, done } = nav.store.data, l = look ?? firstLook(done); return l.digits > lookDigits(done) || l.digits < lookLeast(done) ? firstLook(done) : l; };
 /** «двузначные, по 1,7 секунды» */
 export const lookWords = (l: LookLevel): string => `${SIZES[l.digits]}, по\u00A0${secWords(l.ms, SEC.per)}`;
 
