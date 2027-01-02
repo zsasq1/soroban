@@ -10,7 +10,7 @@ import { tableScreen } from './screens/table.ts';
 import { flashScreen } from './screens/flash.ts';
 import { lookScreen } from './screens/look.ts';
 import { explainScreen, resultsScreen } from './screens/results.ts';
-import { lessonsTab } from './screens/lessons.ts';
+import { lessonsTab, warmLessons } from './screens/lessons.ts';
 import { lessonScreen } from './screens/lesson.ts';
 import { kyuScreen } from './screens/kyu.ts';
 import { sheetView } from './screens/sheet.ts';
@@ -73,6 +73,7 @@ class App implements Nav {
     // после обновления возвращаемся туда же, где были, и без повторного появления строк
     const back = sessionStorage.getItem(BACK); sessionStorage.removeItem(BACK);
     if (back) { const { tab, y } = JSON.parse(back) as { tab: Tab; y: number }; this.cur = tab; this.draw(true); this.scroller().scrollTop = y; } else this.tab('today');
+    if (this.cur !== 'lessons') setTimeout(() => { if (this.cur !== 'lessons' && this.idle()) warmLessons(this); }, 1200);
   }
 
   private scroller(): HTMLElement { return this.body.querySelector<HTMLElement>('.scroll,.scrolls') ?? this.body; }
@@ -83,7 +84,7 @@ class App implements Nav {
 
   private draw(quiet: boolean): void {
     this.page?.stop?.(); this.page = tabs[this.cur](this); this.body.classList.toggle('quiet', quiet);
-    this.body.replaceChildren(this.page.el); this.page.start?.();
+    if (this.body.firstChild !== this.page.el) this.body.replaceChildren(this.page.el); this.page.start?.();
     for (const b of this.bar.children as HTMLCollectionOf<HTMLElement>) if (b.dataset.tab === this.cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   private lock(): void { const on = !!this.full; this.body.inert = this.bar.inert = on; if (this.full) this.full.el.inert = !!this.top || !!this.sh; if (this.top) this.top.s.el.inert = !!this.sh; }
