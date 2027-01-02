@@ -75,7 +75,7 @@ const createBuild = (ab: AbacusView, e: QuizEvents, split = 0): Quiz => {
       note.className = 'note'; note.textContent = '';
       under.replaceChildren(button('Сначала', 'cap quiet', again), button('Готово', 'cap', check)); watch.start();
     },
-    say: () => false,
+    wake() {},
     key(ev) {
       if (isEnter(ev)) { if (!ev.repeat) { if (state === 'ask') check(); else if (state === 'wrong' && ready()) go(); } return true; }
       return state === 'ask' && (ev.key === 'Backspace' || ev.key === 'Delete' ? (again(), true) : beadKeys(ab, ev));
@@ -236,22 +236,24 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
     // четыре столбика за то же время не прочитать, поэтому длинные числа видны дольше
     const long = Math.max(1, 1 + (cols - 2) * 0.35), [first, last] = stage === 'image' ? [1200, 400] : n === 3 ? [1300, 500] : [1000, 300], time = (level: number): number => first! * long * (last! / first!) ** (Math.min(level, need - 1) / (need - 1));
     const mid = el('<div class="mid blank" aria-hidden="true"></div>'), cell = el('<div class="cell wait"></div>'); mid.append(ab.el);
-    let step = d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, level = d?.fade ?? 0, turn = 0, k = 0, x = 0, seen = false;
+    let step = d?.step ?? 0, ok = d?.ok ?? 0, bad = d?.bad ?? 0, level = d?.fade ?? 0, turn = 0, k = 0, x = 0, seen = false, live = false;
     const over = (): boolean => (stage === 'image' ? step : level) >= need;
 
+    const reveal = () => { turn++; live = false; mid.classList.add('blank'); seen = true; cell.classList.remove('wait'); quiz.ask(problem([x])); };
     const flash = async (wait: number) => {
-      const my = ++turn, ms = time(level); seen = false; mid.classList.add('blank'); cell.classList.add('wait'); ab.set(x, true); await life.sleep(wait); if (my !== turn) return;
+      const my = ++turn, ms = time(level); seen = false; live = true; mid.classList.add('blank'); cell.classList.add('wait'); ab.set(x, true); await life.sleep(wait); if (my !== turn) return;
       // появляемся и исчезаем строго в кадрах, без переходов
-      let t0 = -1; await life.frames(Infinity, (t) => { if (my !== turn) return true; if (t0 < 0) { t0 = t; mid.classList.remove('blank'); return false; } if (t - t0 < ms - 8) return false; mid.classList.add('blank'); return true; });
-      if (my !== turn) return; seen = true; cell.classList.remove('wait'); quiz.ask(problem([x]));
+      let t0 = -1; await life.frames(Infinity, (t) => { if (my !== turn) return true; if (t0 < 0) { t0 = t; mid.classList.remove('blank'); return false; } if (t - t0 < ms - 8) return false; return true; });
+      if (my === turn) reveal();
     };
     const next = () => { if (over()) return intro(after(stage)); x = nums[k++ % nums.length]!; void flash(step ? 350 : 500); };
     const quiz = createQuiz({
       answer(_p, _given, good) {
-        step++; if (good) { ok++; level++; } else { bad++; level = Math.max(0, level - 1); mid.classList.remove('blank'); }
+        step++; if (good) { ok++; level++; } else { bad++; level = Math.max(0, level - 1); }
         save(stage, step, ok, bad, level); bar(stage, (stage === 'image' ? step : level) / need);
-      }, next,
-    }, { blind: true });
+      }, next, miss() { mid.classList.remove('blank'); },
+      // назвали верно, пока соробан ещё виден, — показ окончен
+    }, { blind: true, voice: { nav, quick: true, ahead: { digits: () => String(x).length, open(n, end) { if (live && n !== 'again' && (end || n === x)) reveal(); return seen; } } } });
     cell.append(quiz.el);
     // ушли из Safari посреди показа: число показываем заново
     const see = () => { if (seen || !k) return; if (document.hidden) { turn++; mid.classList.add('blank'); } else void flash(600); };
@@ -262,7 +264,8 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       next();
     };
     return {
-      lay: cols > 2 ? 'stack' : 'side', nodes: [mid, cell, quiz.under], start() { s.style.setProperty('--cols', String(cols)); bar(stage, (stage === 'image' ? step : level) / need); document.addEventListener('visibilitychange', see); void begin(); },
+      // рядом с узким соробаном осталось бы пустое место, поэтому он стоит посередине, как в «Образах». На низком экране так он стал бы вдвое мельче
+      lay: cols > 2 || innerHeight > 620 ? 'stack' : 'side', nodes: [mid, cell, quiz.under], start() { s.style.setProperty('--cols', String(cols)); bar(stage, (stage === 'image' ? step : level) / need); document.addEventListener('visibilitychange', see); void begin(); },
       stop() { turn++; life.end(); quiz.stop(); ab.stop(); ab.destroy(); document.removeEventListener('visibilitychange', see); }, key: (e) => seen && quiz.key(e),
     };
   };
@@ -308,7 +311,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
         pale(); bar(stage, part()); if (!exam) { store.noteAnswer(answers.at(-1)!); save(stage, step, ok, bad, stage === 'fade' ? level : 0); }
       },
       next, ...(exam ? {} : { explain: () => nav.over({ id: 'explain', answer: answers.at(-1)! }, next) }),
-    }, { hint: !!two && !exam });
+    }, { hint: !!two && !exam, voice: { nav } });
     const mid = el('<div class="mid"></div>'), cell = el('<div class="cell"></div>'); mid.append(ab ? ab.el : quiz.el); if (ab) cell.append(quiz.el); pale();
     return {
       lay: !ab ? 'quiz' : l.digits[1] > 2 || cols > 3 ? 'stack' : 'side', nodes: ab ? [mid, cell, quiz.under] : [mid, quiz.under], start() { s.style.setProperty('--cols', String(cols)); bar(stage, part()); next(); }, key: (e) => quiz.key(e),
@@ -332,7 +335,7 @@ export const lessonScreen = (nav: Nav, r: Extract<Route, { id: 'lesson' }>): Scr
       answer(p, given, good, ms) { answers.push({ problem: p, given, ok: good, ms }); step++; if (good) ok++; else bad++; bar(stage, step / need); if (!exam) save(stage, step, ok, bad); },
       next: () => next(),
     };
-    const quiz = createQuiz(events, { blind: true }), task = createBuild(ab, events); let now: Quiz = quiz;
+    const quiz = createQuiz(events, { blind: true, voice: { nav, quick: true } }), task = createBuild(ab, events); let now: Quiz = quiz;
     const next = () => {
       if (step >= need) return exam ? finish(answers) : intro('test');
       const { kind, x } = items[step]!; now = kind ? task : quiz; cue.textContent = kind ? 'Наберите' : 'Прочитайте';

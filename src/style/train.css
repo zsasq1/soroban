@@ -8,10 +8,10 @@
 .tall i,.tall b{font:inherit;font-style:normal}
 .tall i{text-align:left}
 .tall b{text-align:right}
-.ans{--h:76px;position:relative;display:flex;justify-content:center;gap:26px;height:var(--h);margin-top:12px;font-size:min(var(--max),96cqw/var(--em,4));font-weight:600;letter-spacing:-.03em;line-height:var(--h);white-space:nowrap;flex:none}
+.ans{--h:76px;position:relative;display:flex;justify-content:center;gap:26px;height:var(--h);margin-top:12px;font-size:min(var(--max),96cqw/var(--em,4),var(--lim,999px));font-weight:600;letter-spacing:-.03em;line-height:var(--h);white-space:nowrap;flex:none}
 /* черта под столбиком, как на бумаге: ответ не спутать со слагаемым */
 .long .ans::before{content:"";position:absolute;left:50%;top:-4px;width:2.7em;height:2px;margin-left:-1.35em;border-radius:1px;background:var(--dim);opacity:.45}
-.long .ans{--h:clamp(48px,26cqh,var(--tall,76px));margin-top:6px;font-size:min(var(--max),var(--h)*.86,96cqw/var(--em,4))}
+.long .ans{--h:clamp(48px,26cqh,var(--tall,76px));margin-top:6px;font-size:min(var(--max),var(--h)*.86,96cqw/var(--em,4),var(--lim,999px))}
 .ans .given{position:relative;min-width:56px;text-align:center}
 .ans .mine{position:relative;display:block}
 .ans .mine:empty{height:100%}
@@ -33,7 +33,7 @@ html.calm .ans .mine::before{animation:none}
 .blind .ans{--h:104px;margin-top:0}
 /* мало места по высоте (рядом соробан урока): всё в одну строку */
 @container quiz (max-height:140px){
-  .quiz .sum,.quiz .ans{font-size:min(44px,58cqw/var(--em),100cqh/1.2)}
+  .quiz .sum,.quiz .ans{font-size:min(44px,58cqw/var(--em),100cqh/1.2,var(--lim,999px))}
 }
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -148,6 +148,17 @@ html.calm .ans .mine::before{animation:none}
   .narrow>.opts{grid-area:3/1}
   .narrow>.opts~h3{grid-area:2/2}
   .narrow>.opts~.opts{grid-area:3/2}
+  /* свободный соробан слева во всю высоту, число и «Сбросить» справа */
+  .free{display:grid;grid-template:48px minmax(0,1fr) auto minmax(0,1fr)/minmax(0,1.6fr) minmax(0,1fr);column-gap:32px}
+  .free>.top{grid-area:1/2}
+  .free>.mid{grid-area:1/1/-1/2}
+  .free>.sum{grid-area:2/2;align-self:end}
+  .free>.cap{grid-area:3/2}
+  /* итоги: слева результат, справа кнопки */
+  .full:has(>.res){display:grid;grid-template:minmax(0,1fr)/minmax(0,1.6fr) minmax(0,1fr);column-gap:32px}
+  .full:has(>.res)>.top{display:none}
+  .full:has(>.res)>.res{grid-area:1/1;overflow-y:auto;scrollbar-width:none}
+  .full:has(>.res)>.ends{grid-area:1/2;align-self:center}
 }
 @media (min-width:900px){
   .quiz{--max:88px;--tall:104px}

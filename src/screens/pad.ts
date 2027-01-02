@@ -1,7 +1,9 @@
 /* Цифровая панель и блок «пример + ответ + панель». Этим же пользуется экран урока */
-import type { Problem } from '../types.ts';
+import type { Nav, Problem } from '../types.ts';
+import { PAIR, fitOf } from '../hear.ts';
 import { REST, answerText } from '../tasks.ts';
 import { $, MINUS, el, expr, icon, nb, num } from '../ui.ts';
+import { createAloud } from './aloud.ts';
 
 /** Секундомер, который не считает время, пока страница в фоне. onflip — пошёл или встал */
 export class Watch {
@@ -47,12 +49,12 @@ export const createPad = (on: (k: string) => void): Pad => {
   return { el: box, press(key) { const f = hits.get(key === 'Backspace' ? 'del' : key === 'Enter' ? 'ok' : key.length === 1 ? key : ''); f?.(); return !!f; } };
 };
 
-/** Одна или две кнопки на месте панели. Первые 300 мс глухие: второе касание двойного нажатия не должно попасть в них */
+/** Кнопки на месте панели, первая главная. Первые 300 мс глухие: второе касание двойного нажатия не должно попасть в них */
 export interface Choice { el: HTMLElement; ready(): boolean }
-export const createChoice = (main: [string, () => void], more?: [string, () => void]): Choice => {
+export const createChoice = (...list: [string, () => void][]): Choice => {
   const t0 = performance.now(), ready = () => performance.now() - t0 > 300;
   const box = el('<div class="choice swap"></div>');
-  for (const [i, it] of [main, more].entries()) if (it) { const b = el(`<button type="button" class="${i ? 'txt' : 'cap'}">${it[0]}</button>`); b.addEventListener('click', () => { if (ready()) it[1](); }); box.append(b); }
+  for (const [i, [name, on]] of list.entries()) { const b = el(`<button type="button" class="${i ? 'txt' : 'cap'}">${name}</button>`); b.addEventListener('click', () => { if (ready()) on(); }); box.append(b); }
   return { el: box, ready };
 };
 
@@ -86,13 +88,13 @@ export interface Quiz {
   /** панель или кнопки «Разобрать» / «Дальше», ставится в .under */
   under: HTMLElement;
   ask(p: Problem): void;
-  /** ответ голосом; false — сейчас не спрашивают */
-  say(n: number): boolean;
+  /** включить микрофон ещё до первого вопроса; иначе он включится вместе с ним */
+  wake(): void;
   key(e: KeyboardEvent): boolean;
   stop(): void;
 }
 export interface QuizEvents {
-  /** ответ дан: ms — время от появления примера */
+  /** Ответ дан: ms — время от появления примера. Ошибку в ответе голосом записываем, только когда человек выбрал кнопку: его могли не так расслышать */
   answer(p: Problem, given: number, ok: boolean, ms: number): void;
   /** можно показывать следующий: после верного — сразу, после ошибки — по кнопке «Дальше» */
   next(): void;
@@ -100,44 +102,58 @@ export interface QuizEvents {
   explain?(p: Problem, given: number): void;
   /** после ошибки сразу показать, как запомнить: вместо «Разобрать» */
   tip?(p: Problem): string | undefined;
-  /** голос могли не так расслышать: ошибку можно отменить, сказав, что было названо верное число */
-  mend?(p: Problem): void;
+  /** ответ неверный: показать это на экране сразу, не дожидаясь записи */
+  miss?(): void;
 }
+/** Голос. quick — число читают, а не считают: неверный ответ принимаем сразу. ahead — экран спрашивает раньше, чем quiz: сколько цифр ждём и можно ли ответить */
+export interface QuizVoice { nav: Nav; quick?: boolean; ahead?: { digits(): number; open(n: number | 'again', end: boolean): boolean } }
+/** неверное число, названное вслух, ждёт столько: человек мог считать вслух или оговориться */
+const HOLD = 1600;
 /** blind — примера на экране нет, только ответ (вспышки); hint — под заданием строки подсказки, их яркость --tip */
-export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { blind?: boolean; hint?: boolean } = {}): Quiz => {
-  const box = el(`<div class="quiz${blind ? ' blind' : ''}${hint ? ' hinted' : ''}"><div class="ans"><span class="given"><span class="mine"></span><span class="tick">${icon.tick}</span></span><span class="unit"></span><span class="right"></span></div><span class="sr" role="status"></span></div>`);
-  const under = el('<div class="under"></div>'), ans = $(box, '.ans'), given = $(box, '.given'), mine = $(box, '.mine'), unit = $(box, '.unit'), right = $(box, '.right'), live = $(box, '.sr');
+export const createQuiz = (e: QuizEvents, { blind = false, hint = false, voice }: { blind?: boolean; hint?: boolean; voice?: QuizVoice } = {}): Quiz => {
+  const box = el(`<div class="quiz${blind ? ' blind' : ''}${hint ? ' hinted' : ''}"><div class="ans"><span class="given"><span class="mine"></span><span class="tick">${icon.tick}</span></span><span class="unit"></span><span class="right"></span><span class="tell" role="status"></span></div><span class="sr" role="status"></span></div>`);
+  const under = el('<div class="under"></div>'), ans = $(box, '.ans'), given = $(box, '.given'), mine = $(box, '.mine'), unit = $(box, '.unit'), right = $(box, '.right'), live = $(box, '.sr'), note = $(box, '.tell');
   const watch = new Watch();
   let state: 'off' | 'ask' | 'good' | 'wrong' | 'idle' = 'off', cur: Problem | null = null, sum: HTMLElement | null = null, text = '', early = '', timer: ReturnType<typeof setTimeout> | undefined, choice: Choice | null = null;
+  /** ответ пришёл голосом; его ошибка ещё не записана; неверное число ждёт до этого таймера */
+  let voiced = false, owed: ((good: boolean) => void) | null = null, hold: ReturnType<typeof setTimeout> | undefined, telling: ReturnType<typeof setTimeout> | undefined;
 
   /** у деления с остатком два числа: «7r1» — частное 7, остаток 1 */
   const two = () => !!cur?.task?.rest, parts = (): string[] => text.split('r');
-  const show = () => { const [q = '', r] = parts(); mine.textContent = (q && num(+q)) + (r === undefined ? '' : ` ост. ${r}`); mine.classList.toggle('more', r === ''); };
+  const show = () => { const [q = '', r] = parts(); mine.textContent = (q && num(+q)) + (r === undefined ? '' : ` ост. ${r}`); mine.classList.toggle('more', r === ''); ans.style.setProperty('--now', Math.max(1, emOf(mine.textContent + unit.textContent)).toFixed(2)); if (text) tell(''); };
   const type = (k: string) => { const last = parts().at(-1)!; text = k === 'del' ? text.slice(0, -1) : last === '0' ? text.slice(0, -1) + k : last.length < (two() ? 3 : 6) ? text + k : text; show(); };
-  const go = () => { clearTimeout(timer); state = 'idle'; choice = null; e.next(); };
+  const settle = (good = false) => { owed?.(good); owed = null; };
+  const go = () => { clearTimeout(timer); settle(); state = 'idle'; choice = null; e.next(); };
+  const tell = (t: string, keep = false) => { if (t ? text : !note.firstChild) return; clearTimeout(telling); note.replaceChildren(...t ? [el(`<span class="swap">${nb(t)}</span>`)] : []); if (t && !keep) telling = setTimeout(() => note.replaceChildren(), 2600); };
+  /** «Готово» заполняется и сработает само */
+  const wait = (on: boolean) => { clearTimeout(hold); pad.el.lastElementChild!.classList.toggle('auto', on); if (on) hold = setTimeout(() => { if (state === 'ask' && cur) check(cur); }, HOLD); };
   const fit = (s: string) => ans.style.setProperty('--em', emOf(s).toFixed(2));
 
-  const check = (p: Problem, voiced = false) => {
-    const [q = '0', r = '0'] = parts(), n = two() ? +q * REST + +r : +text, ok = n === p.answer, ms = Math.round(watch.ms); watch.pause();
+  const value = () => { const [q = '0', r = '0'] = parts(); return two() ? +q * REST + +r : +text; };
+  const check = (p: Problem) => {
+    const n = value(), ok = n === p.answer, ms = Math.round(watch.ms); watch.pause(); wait(false); tell('');
     if (ok) { state = 'good'; ans.classList.add('good'); live.textContent = 'Верно'; timer = setTimeout(go, 400); }
     else {
       state = 'wrong'; const from = given.getBoundingClientRect(); right.textContent = answerText(p); unit.textContent = ''; fit(answerText(p, n) + '00' + answerText(p)); ans.classList.add('wrong');
       // ответ отъезжает влево, освобождая место верному, а не прыгает
       const to = given.getBoundingClientRect(), dx = from.left + from.width / 2 - to.left - to.width / 2;
       if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !document.documentElement.classList.contains('calm')) given.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
-      const why = e.explain && (() => e.explain!(p, n)), tip = e.tip?.(p), held = under.contains(document.activeElement);
+      if (voiced) owed = (good) => e.answer(p, good ? p.answer : n, good, ms);
+      const why = e.explain && (() => { settle(); e.explain!(p, n); }), tip = e.tip?.(p), held = under.contains(document.activeElement);
       live.textContent = `Неверно. Ваш ответ ${answerText(p, n)}, верный ${answerText(p)}. ${tip ?? ''}`;
-      const fix = voiced && e.mend && (() => { e.mend!(p); go(); });
-      choice = fix ? createChoice(['Дальше', go], [`Было сказано ${answerText(p)}`, fix]) : tip ? createChoice(['Дальше', go]) : why ? createChoice(['Разобрать', why], ['Дальше', go]) : createChoice(['Дальше', go]);
+      choice = createChoice(...why && !tip ? [['Разобрать', why] as [string, () => void]] : [], ['Дальше', go], ...voiced ? [[`Было сказано ${answerText(p)}`, () => { settle(true); go(); }] as [string, () => void]] : []);
       if (tip) choice.el.prepend(el(`<p class="tip">${nb(tip)}</p>`));
       // панель убрали вместе с фокусом: отдаём его кнопке «Дальше»
-      under.replaceChildren(choice.el); if (held) choice.el.querySelector<HTMLElement>('button:last-of-type')!.focus({ preventScroll: true });
+      under.replaceChildren(choice.el); if (held) choice.el.querySelectorAll<HTMLElement>('button')[why && !tip ? 1 : 0]!.focus({ preventScroll: true });
+      e.miss?.();
     }
-    e.answer(p, n, ok, ms);
+    if (!owed) e.answer(p, n, ok, ms);
   };
   const pad = createPad((k) => {
     if (state === 'ask' && cur) {
-      if (k !== 'ok') type(k);
+      wait(false);
+      // набирают вместо услышанного, а не вдогонку ему
+      if (k !== 'ok') { if (voiced && !text.endsWith('r')) text = ''; voiced = false; type(k); }
       else if (two() && text && !text.includes('r')) { text += 'r'; show(); }
       else if (text && !text.endsWith('r')) check(cur);
       return;
@@ -150,18 +166,45 @@ export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { bli
   const now = () => state; // состояние меняется внутри go(), TypeScript этого не видит
   if (blind) pad.el.classList.add('up-in');
 
+  /* ---------- Голос ---------- */
+  /** «одиннадцать тысяч… девяносто два»: число разорвала пауза. Складываем, если вышел верный ответ или впереди были тысячи */
+  const joined = (n: number, right: number): number => { const was = voiced ? +text : 0, len = 10 ** String(n).length; return was && was % len === 0 && (was + n === right || (was % 1000 === 0 && n < 1000 && n > 0)) ? was + n : n; };
+  const heard = (x: number | 'again', end: boolean, old: boolean) => {
+    if (voice!.ahead && !voice!.ahead.open(x, end)) return; const p = cur; if (state !== 'ask' || !p) return;
+    if (x === 'again') { if (end && !text) tell('Не\u00A0расслышано. Повторите'); return; }
+    let t: string, full = true;
+    // «семь остаток один» сразу или по очереди: «семь», потом «один»
+    if (two()) { const [q, r] = parts(); full = x >= PAIR || r === '' || (!!r && +q! * REST + x === p.answer); t = x >= PAIR ? `${x % PAIR}r${Math.floor(x / PAIR) - 1}` : full ? `${q}r${x}` : `${x}r`; }
+    else t = String(joined(x, p.answer));
+    const was = text, by = voiced; text = t; const ok = full && value() === p.answer;
+    // «сорок…» может оказаться началом «сорок семь»: пока человек не договорил, засчитываем только верное. Начатое ещё до вопроса — счёт вслух
+    if (!ok && (!end || (old && !voice!.quick))) { text = was; voiced = by; return; }
+    voiced = true; show(); ear!.skip(); if (ok || (full && voice!.quick)) check(p); else wait(full);
+  };
+  const ear = voice ? createAloud(voice.nav, {
+    // вторая половина разорванного числа короче ответа, но она к месту
+    fit: (v) => state === 'ask' && cur && !two() && joined(v, cur.answer) === cur.answer ? 0 : fitOf(voice.ahead?.digits() ?? (cur ? String(cur.answer).length : 1), two())(v), heard, tell, live: () => state === 'ask',
+    // заговорил снова — поправляется или считает дальше: ждём, пока договорит
+    talk(on) { if (state === 'ask' && voiced && text && !text.endsWith('r')) wait(!on); },
+    offer(mb, take) {
+      if (state !== 'ask') return; const back = (f?: () => void) => () => { f?.(); if (state === 'ask') under.replaceChildren(pad.el); };
+      const c = createChoice(['Скачать', back(take)], ['Не сейчас', back()]); c.el.prepend(el(`<p class="tip">${nb(`Чтобы отвечать вслух, нужна нейросеть: ${mb} МБ, один раз. Голос никуда не отправляется.`)}</p>`)); under.replaceChildren(c.el);
+    },
+  }) : null;
+  if (ear) { ans.prepend(ear.el); ans.classList.toggle('talks', !ear.el.hidden); }
+
   return {
     el: box, under,
     ask(p) {
-      clearTimeout(timer); cur = p; state = 'ask'; text = ''; choice = null; mine.textContent = ''; mine.classList.remove('more'); right.textContent = ''; ans.className = 'ans'; fit(two() ? '00 ост. 000' : p.task?.unit ? '000000' + p.task.unit : '000000');
-      const u = p.task?.unit ?? ''; unit.textContent = u && (u === '%' ? u : `\u00A0${u}`); unit.className = u.length > 1 ? 'unit word' : 'unit';
+      clearTimeout(timer); wait(false); settle(); cur = p; state = 'ask'; text = ''; voiced = false; choice = null; mine.textContent = ''; mine.classList.remove('more'); right.textContent = ''; ans.className = ear && !ear.el.hidden ? 'ans talks' : 'ans'; fit(two() ? '00 ост. 000' : p.task?.unit ? '000000' + p.task.unit : '000000');
+      const u = p.task?.unit ?? ''; unit.textContent = u && (u === '%' ? u : `\u00A0${u}`); unit.className = u.length > 1 ? 'unit word' : 'unit'; show(); ear?.mark(); ear?.wake();
       if (!blind) { const s = p.task ? taskView(p, hint) : sumView(p.terms); if (sum) sum.replaceWith(s); else box.prepend(s); sum = s; box.classList.toggle('long', p.terms.length > 2); box.classList.toggle('tale', !!p.task?.rows); }
       if (blind || under.firstChild !== pad.el) under.replaceChildren(pad.el);
       live.textContent = blind ? 'Введите ответ' : spoken(p);
       for (const k of early) type(k);
       early = ''; watch.start();
     },
-    say(n) { if (state !== 'ask' || !cur) return false; text = String(n); show(); check(cur, true); return true; },
+    wake() { ear?.wake(); },
     key(ev) {
       // Enter на кнопке, выбранной с клавиатуры, нажимает саму кнопку
       if (ev.key === 'Enter' && ev.target instanceof HTMLButtonElement) return false;
@@ -169,6 +212,6 @@ export const createQuiz = (e: QuizEvents, { blind = false, hint = false }: { bli
       if (state === 'wrong') { if (ev.key !== 'Enter') return false; if (choice?.ready()) go(); return true; }
       return state !== 'off' && pad.press(ev.key);
     },
-    stop() { clearTimeout(timer); state = 'off'; early = ''; watch.end(); },
+    stop() { clearTimeout(timer); clearTimeout(telling); wait(false); ear?.stop(); settle(); state = 'off'; early = ''; watch.end(); },
   };
 };

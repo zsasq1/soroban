@@ -4,7 +4,7 @@ import { createAbacus } from '../abacus.ts';
 import { flashNow, tableCount, tableLevel } from '../adaptive.ts';
 import { digitsAfter } from '../generator.ts';
 import { PAIRS, pairOf, storyTopics, topicsOf } from '../tasks.ts';
-import { canHear, getPack, packLeft } from '../ear.ts';
+import { canHear, packLeft, pullPack, pulling } from '../ear.ts';
 import { $, MINUS, cap, el, icon, num, plural, sec, topBar } from '../ui.ts';
 import { lookLevel, lookWords } from './look.ts';
 import { bolt, held, seen, unlock } from '../unlock.ts';
@@ -96,7 +96,7 @@ const TONGUES: [Tongue, string][] = [['ru', 'Русский'], ['uz', 'Русс�
 
 /** Образы: сколько чисел, голос и его язык. Нейросеть скачивается здесь, один раз и только по просьбе */
 const lookSetup = (nav: Nav): Screen => {
-  const { store } = nav, setup = { ...store.data.settings.setup }, stop = new AbortController();
+  const { store } = nav, setup = { ...store.data.settings.setup }; let gone = false, off = (): void => {};
   const s = el(`<section class="screen full narrow tight">${topBar()}<h1>Образы</h1><h3 style="margin-top:0">Сколько чисел</h3><div class="opts" role="group" aria-label="Сколько чисел"></div>
     <h3>Ответ</h3><div class="reply"><div class="group plain"><div class="voice"></div></div><div class="opts langs" role="group" aria-label="Язык ответа" hidden></div></div><p class="dim note"></p><button class="cap foot">Начать</button></section>`);
   const box = $(s, '.voice'), langs = $(s, '.langs'), save = () => store.setSettings({ setup: { ...setup } });
@@ -109,27 +109,27 @@ const lookSetup = (nav: Nav): Screen => {
     b.addEventListener('click', () => { setup.voice = !setup.voice; b.setAttribute('aria-checked', String(setup.voice)); save(); });
   };
   /** выбранный язык; в настройки попадает, только когда его нейросеть в телефоне: до этого работает прежний */
-  let tongue = setup.tongue, mb = 0;
-  const offer = (say = `Нейросеть, ${mb}\u00A0МБ, один раз. Голос никуда не\u00A0отправляется`) => { row('Отвечать голосом', say, '<span class="get">Скачать</span>', 'button').addEventListener('click', () => void load()); };
+  let tongue = pulling()?.tongue ?? setup.tongue, mb = 0;
+  const offer = (say = `${mb}\u00A0МБ, один раз. Голос никуда не\u00A0отправляется`) => { row('Отвечать голосом', say, '<span class="get">Скачать</span>', 'button').addEventListener('click', () => void load()); };
   const load = async () => {
-    const b = row('Скачиваем нейросеть', `0 из ${mb}\u00A0МБ`, '<span class="bar" aria-hidden="true"><i></i></span>'), say = $(b, 'small'), fill = $(b, 'i');
-    langs.inert = true;
-    try {
-      await getPack(tongue, (part) => { fill.style.transform = `scaleX(${part})`; say.textContent = `${Math.round(part * mb)} из ${mb}\u00A0МБ`; }, stop.signal);
-      setup.voice = true; setup.tongue = tongue; save(); toggle();
-    } catch { if (!stop.signal.aborted) offer('Не скачалось. Проверьте интернет и\u00A0место в\u00A0телефоне, потом попробуйте ещё раз'); }
+    const p = pullPack(tongue), b = row('Скачиваем нейросеть', `0 из ${mb}\u00A0МБ`, '<span class="bar" aria-hidden="true"><i></i></span>'), say = $(b, 'small'), fill = $(b, 'i');
+    langs.inert = true; const draw = (part: number) => { fill.style.transform = `scaleX(${part})`; say.textContent = `${Math.round(part * mb)} из ${mb}\u00A0МБ`; }; off = p.watch(draw); draw(p.part);
+    // с экрана могли уйти: голос всё равно включится, его просили
+    try { await p.done; store.setSettings({ setup: { ...store.data.settings.setup, voice: true, tongue } }); if (gone) return; setup.voice = true; setup.tongue = tongue; toggle(); }
+    catch { if (gone) return; offer('Не скачалось. Проверьте интернет и\u00A0место в\u00A0телефоне, потом попробуйте ещё раз'); }
     langs.inert = false;
   };
   const show = async () => {
-    const t = tongue, left = await packLeft(t); if (t !== tongue) return;
-    if ((mb = left)) offer(); else { if (setup.tongue !== t) { setup.tongue = t; save(); } toggle(); }
+    const t = tongue, left = await packLeft(t); if (t !== tongue || gone) return;
+    // загрузку могли начать раньше, на другом экране
+    if ((mb = left)) { if (pulling()) void load(); else offer(); } else { if (setup.tongue !== t) { setup.tongue = t; save(); } toggle(); }
   };
   if (!canHear()) row('Цифрами', 'Микрофон здесь недоступен', '');
   else { langs.hidden = false; choices(nav)(langs, TONGUES, tongue, (t) => { tongue = t; void show(); }); void show(); }
 
   const go = () => nav.open({ id: 'look', amount: setup.amount });
   $(s, '.cap').addEventListener('click', go);
-  return { el: s, stop() { stop.abort(); }, key(e) { if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement) return false; go(); return true; } };
+  return { el: s, stop() { gone = true; off(); }, key(e) { if (e.key !== 'Enter' || e.target instanceof HTMLButtonElement) return false; go(); return true; } };
 };
 
 export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Screen => {
@@ -144,7 +144,7 @@ export const setupScreen = (nav: Nav, r: Extract<Route, { id: 'setup' }>): Scree
   const draw = () => {
     const say: string[] = [];
     if (setup.amount === 'time') say.push(`Три минуты. ${flash ? 'Последнюю серию' : 'Последний пример'} можно спокойно закончить.`);
-    if (flash) say.push(`Числа появятся по одному. Считайте их в уме, в конце введите ответ. Начнём с ${secWords(flashLevel(nav, signsFor(done, setup.signs)).ms, SEC.from)} на число, дальше скорость и длина подстроятся сами.`);
+    if (flash) say.push(`Числа появятся по одному. Считайте их в уме, в конце назовите или наберите ответ. Начнём с ${secWords(flashLevel(nav, signsFor(done, setup.signs)).ms, SEC.from)} на число, дальше скорость и длина подстроятся сами.`);
     else {
       const ops = opsFor(done, setup.ops), plain = /[+-]/.test(ops), fresh = (['*', '/'] as const).filter((o) => ops.includes(o) && !topicsOf(o, done).length), names = { '*': 'умножение', '/': 'деление' };
       if (plain || fresh.length < ops.length) say.push(done < 4 ? 'Начнём с самых простых примеров.' : plain ? `${ops.length > 1 ? 'В сложении и вычитании числа' : 'Числа'} ${SIZE[digitsAfter(done) - 1]}. Чаще будут попадаться ваши слабые места.` : 'Числа подберём из пройденных уроков и слабых мест.');

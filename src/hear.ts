@@ -10,12 +10,17 @@ export interface Heard { values: readonly (readonly [value: number, logp: number
 const NEAR = { ru: -6.5, uz: -5.5 }, FAR = -10;
 /** второе число почти так же вероятно: лучше переспросить, чем засчитать ошибку за человека */
 const CLOSE = 1;
-/** сеть иногда колеблется между «47» и «407», «5009» и «59». На соробане видно, сколько в числе цифр: другая длина менее вероятна */
+/** сеть иногда колеблется между «47» и «407», «5009» и «59»: число не той длины менее вероятно */
 const LENGTH = 3;
 
+/** «семь остаток один» модуль отдаёт одним числом: 7 + (1 + 1) · миллион */
+export const PAIR = 1e6;
+/** Какие числа сейчас к месту: поправка к вероятности. digits — сколько цифр в ответе, pair — ждём два числа, частное и остаток */
+export const fitOf = (digits: number, pair = false) => (v: number): number => v >= PAIR ? pair ? 0 : Infinity : pair || String(v).length === digits ? 0 : LENGTH;
+
 /** число; 'again' — было похоже на число, но какое, непонятно; null — это не число */
-export const judge = ({ values, nothing }: Heard, tongue: Tongue, digits: number): number | 'again' | null => {
-  const [a, b] = values.map(([v, p]) => [v, String(v).length === digits ? p : p - LENGTH] as const).sort((x, y) => y[1] - x[1]);
+export const judge = ({ values, nothing }: Heard, tongue: Tongue, fit: (v: number) => number): number | 'again' | null => {
+  const [a, b] = values.map(([v, p]) => [v, p - fit(v)] as const).filter(([, p]) => p > -Infinity).sort((x, y) => y[1] - x[1]);
   return !a || a[1] - nothing < FAR ? null : a[1] - nothing < NEAR[tongue] || b && a[1] - b[1] < CLOSE ? 'again' : a[0];
 };
 

@@ -73,7 +73,7 @@ export const sessionScreen = (nav: Nav, r: Extract<Route, { id: 'examples' | 'wa
     explain() { limit.pause(); nav.over({ id: 'explain', answer: answers.at(-1)! }, () => { limit.resume(); next(); }); },
     // клетку таблицы разбирать нечего: сразу показываем, как её запомнить
     tip: (p) => p.task?.n === 0 ? p.task.why[0]![1] : undefined,
-  });
+  }, { voice: { nav } });
   $(s, '.mid').append(quiz.el); s.append(quiz.under);
 
   return {

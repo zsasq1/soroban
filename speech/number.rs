@@ -1,4 +1,5 @@
-//! Addition to tinyasr (not in the original library): recognition of one spoken number, 0..=9999, in Russian or Uzbek.
+//! Addition to tinyasr (not in the original library): recognition of one spoken number, 0..=999999, in Russian or Uzbek.
+//! A division with a remainder is two numbers, "семь остаток один": see REST.
 //!
 //! The usual beam compares whole texts, so on one short word ("два", "сто") writing nothing beats every single spelling
 //! ("два", "Два.", "2"). Here the same beam may only write a number, in words or digits; the probabilities of all
@@ -11,7 +12,8 @@ use alloc::vec::Vec;
 use super::*;
 
 /// word, value, class: 0 zero, 1 units, 2 teens, 3 tens, 4 hundreds, 5 "thousand", 6 feminine units (only before 5 or alone),
-/// 7 "hundred" said after its units ("uch yuz")
+/// 7 "hundred" said after its units ("uch yuz"), 8 "remainder": another number follows,
+/// 9 what is counted ("рублей"): nothing follows but 10 "в" 11 "час"
 type Words = &'static [(&'static str, u32, u8)];
 
 const RU: Words = &[
@@ -25,6 +27,11 @@ const RU: Words = &[
     ("сто", 100, 4), ("двести", 200, 4), ("триста", 300, 4), ("четыреста", 400, 4), ("пятьсот", 500, 4), ("шестьсот", 600, 4),
     ("семьсот", 700, 4), ("восемьсот", 800, 4), ("девятьсот", 900, 4),
     ("тысяча", 1000, 5), ("тысячи", 1000, 5), ("тысяч", 1000, 5), ("тыща", 1000, 5), ("тыщи", 1000, 5), ("тыщ", 1000, 5),
+    ("остаток", 0, 8),
+    ("рубль", 0, 9), ("рубля", 0, 9), ("рублей", 0, 9), ("процент", 0, 9), ("процента", 0, 9), ("процентов", 0, 9), ("минута", 0, 9), ("минуты", 0, 9), ("минут", 0, 9),
+    ("километр", 0, 9), ("километра", 0, 9), ("километров", 0, 9), ("миллиграмм", 0, 9), ("миллиграмма", 0, 9), ("миллиграммов", 0, 9),
+    ("миллилитр", 0, 9), ("миллилитра", 0, 9), ("миллилитров", 0, 9), ("таблетка", 0, 9), ("таблетки", 0, 9), ("таблеток", 0, 9),
+    ("км/ч", 0, 9), ("км", 0, 9), ("мл", 0, 9), ("мг", 0, 9), ("в", 0, 10), ("час", 0, 11),
 ];
 
 /// The model writes Uzbek with ö, ş, ç for oʻ, sh, ch.
@@ -32,8 +39,12 @@ const UZ: Words = &[
     ("nol", 0, 0),
     ("bir", 1, 1), ("ikki", 2, 1), ("uç", 3, 1), ("tört", 4, 1), ("beş", 5, 1), ("olti", 6, 1), ("yetti", 7, 1), ("sakkiz", 8, 1), ("töqqiz", 9, 1),
     ("ön", 10, 3), ("yigirma", 20, 3), ("öttiz", 30, 3), ("qirq", 40, 3), ("ellik", 50, 3), ("oltmiş", 60, 3), ("yetmiş", 70, 3), ("sakson", 80, 3), ("töqson", 90, 3),
-    ("yuz", 100, 7), ("ming", 1000, 5),
+    ("yuz", 100, 7), ("ming", 1000, 5), ("qoldiq", 0, 8),
+    ("rubl", 0, 9), ("foiz", 0, 9), ("daqiqa", 0, 9), ("minut", 0, 9), ("kilometr", 0, 9), ("milligramm", 0, 9), ("millilitr", 0, 9), ("tabletka", 0, 9), ("ta", 0, 9),
 ];
+
+/// "7 remainder 1" is the value 7 + (1 + 1) * REST: the sum stays apart from every single number.
+const REST: u32 = 1_000_000;
 
 /// What has been said so far: thousands (None: not yet), the rest, and the smallest class still allowed.
 #[derive(Clone, Copy)]
@@ -45,17 +56,27 @@ struct Part {
     fem: bool, // "одна", "две": only "тысяча" may follow
     zero: bool,
     digits: bool, // the last word was digits
+    whole: Option<u32>, // the number before "остаток"
+    of: u8, // the class of the word that closed the number: 9, 10 or 11
 }
 
-const START: Part = Part { th: None, v: 0, below: 1000, any: false, fem: false, zero: false, digits: false };
+const START: Part = Part { th: None, v: 0, below: 1000, any: false, fem: false, zero: false, digits: false, whole: None, of: 0 };
 
 fn add_word(p: Part, v: u32, class: u8) -> Option<Part> {
-    if p.zero || (p.fem && class != 5) {
+    if class == 8 {
+        // after a pause "остаток один" comes as a phrase of its own: a plain 1
+        let whole = if p.any { Some(value(p)) } else { None };
+        return if !p.fem && p.of == 0 && p.whole.is_none() { Some(Part { whole, ..START }) } else { None };
+    }
+    if class > 8 {
+        return if p.any && p.of == [0, 9, 10][class as usize - 9] { Some(Part { of: class, ..p }) } else { None };
+    }
+    if p.zero || p.of > 0 || (p.fem && class != 5) {
         return None;
     }
     Some(match class {
         0 if !p.any => Part { zero: true, any: true, ..p },
-        5 if p.th.is_none() && p.v < 10 => Part { th: Some(p.v.max(1)), v: 0, below: 1000, any: true, fem: false, zero: false, digits: false },
+        5 if p.th.is_none() && p.v < 1000 => Part { th: Some(p.v.max(1)), v: 0, below: 1000, any: true, fem: false, zero: false, digits: false, ..p },
         1 | 2 | 6 if p.below > 10 && (class != 2 || p.below > 20) && !p.digits => Part { v: p.v + v, below: 0, any: true, fem: class == 6, ..p },
         3 if p.below > 99 && !p.digits => Part { v: p.v + v, below: 20, any: true, ..p },
         4 if p.below == 1000 && !p.digits => Part { v: v, below: 100, any: true, ..p },
@@ -64,19 +85,24 @@ fn add_word(p: Part, v: u32, class: u8) -> Option<Part> {
     })
 }
 
+/// Without the remainder.
+fn value(p: Part) -> u32 {
+    p.th.unwrap_or(0) * 1000 + p.v
+}
+
 fn add_digits(p: Part, w: &str) -> Option<Part> {
     let v: u32 = w.parse().ok()?;
-    if p.zero || p.fem || (w.len() > 1 && w.starts_with('0') && !(p.digits || p.th.is_some()) ) {
+    if p.zero || p.fem || p.of > 0 || (w.len() > 1 && w.starts_with('0') && !(p.digits || p.th.is_some()) ) {
         return None;
     }
     if p.digits && p.th.is_none() {
-        // "4 056"
-        return if w.len() == 3 && p.v < 10 && p.v > 0 { Some(Part { th: Some(p.v), v, below: 0, any: true, digits: true, ..p }) } else { None };
+        // "4 056", "45 144"
+        return if w.len() == 3 && p.v < 1000 && p.v > 0 { Some(Part { th: Some(p.v), v, below: 0, any: true, digits: true, ..p }) } else { None };
     }
     if p.th.is_some() {
         return if p.below == 1000 && w.len() <= 3 && !p.digits { Some(Part { v, below: 0, any: true, digits: true, ..p }) } else { None };
     }
-    if p.any || w.len() > 4 {
+    if p.any || w.len() > 6 {
         return None;
     }
     Some(Part { v, below: 0, any: true, zero: v == 0, digits: true, ..p })
@@ -90,7 +116,7 @@ fn read(text: &str, prefix: bool, tables: &[Words]) -> Option<u32> {
 fn read_in(text: &str, prefix: bool, words: Words) -> Option<u32> {
     let t = text.trim_start_matches([' ', '\u{2581}']);
     let low: String = t.chars().flat_map(|c| c.to_lowercase()).map(|c| if c == '\u{2581}' || c == '\u{a0}' { ' ' } else { c }).collect();
-    let body = low.trim_end_matches(['.', '!', '?', '…', ',']);
+    let body = low.trim_end_matches(['.', '!', '?', '…', ',', '%']);
     if body.len() != low.len() {
         // only marks may follow: a closed text
         return if body.is_empty() || low.len() - body.len() > 3 { None } else { read_in(body, false, words) };
@@ -106,12 +132,17 @@ fn read_in(text: &str, prefix: bool, words: Words) -> Option<u32> {
             if last && prefix { return Some(0) }
             return None;
         }
+        // "семь, остаток один": the comma may stand only there
+        let (w, comma) = if last { (*w, false) } else { w.strip_suffix(',').map_or((*w, false), |w| (w, true)) };
+        if comma && !words.iter().any(|&(x, _, c)| c == 8 && (x == said[i + 1] || i + 2 == said.len() && prefix && x.starts_with(said[i + 1]))) {
+            return None;
+        }
         if w.bytes().all(|b| b.is_ascii_digit()) {
             if last && prefix {
                 // the beginning of a longer one
-                let open = w.len() <= if p.any { 3 } else { 4 };
-                let after = !p.any || (p.digits && p.th.is_none() && p.v > 0 && p.v < 10) || (p.th.is_some() && p.below == 1000 && !p.digits);
-                return if open && after && !p.zero && !p.fem { Some(0) } else { None };
+                let open = w.len() <= if p.any { 3 } else { 6 };
+                let after = !p.any || (p.digits && p.th.is_none() && p.v > 0 && p.v < 1000) || (p.th.is_some() && p.below == 1000 && !p.digits);
+                return if open && after && !p.zero && !p.fem && p.of == 0 { Some(0) } else { None };
             }
             p = add_digits(p, w)?;
             continue;
@@ -119,10 +150,20 @@ fn read_in(text: &str, prefix: bool, words: Words) -> Option<u32> {
         if last && prefix {
             return if words.iter().any(|&(x, v, c)| x.starts_with(w) && add_word(p, v, c).is_some()) { Some(0) } else { None };
         }
-        let &(_, v, c) = words.iter().find(|&&(x, _, _)| x == *w)?;
+        let &(_, v, c) = words.iter().find(|&&(x, _, _)| x == w)?;
         p = add_word(p, v, c)?;
     }
-    Some(p.th.unwrap_or(0) * 1000 + p.v)
+    if p.of == 10 && !prefix {
+        return None;
+    }
+    match p.whole {
+        None if p.any || prefix => Some(value(p)),
+        None => None,
+        // nothing said after "остаток" yet
+        Some(_) if !p.any => if prefix { Some(0) } else { None },
+        Some(q) if value(p) < 1000 => Some(q + (value(p) + 1) * REST),
+        Some(_) => None,
+    }
 }
 
 /// How far (log-probability) behind the best a hypothesis is given up.
@@ -159,7 +200,7 @@ impl Model {
                 continue;
             }
             let low: String = p.chars().flat_map(|c| c.to_lowercase()).collect();
-            let core = low.trim_matches(['\u{2581}', '.', '!', '?', '…', ',']);
+            let core = low.trim_matches(['\u{2581}', '.', '!', '?', '…', ',', '%']);
             let ok = core.is_empty() && !low.is_empty()
                 || core.bytes().all(|b| b.is_ascii_digit())
                 || !core.contains('\u{2581}') && tables.iter().any(|t| t.iter().any(|w| w.0.contains(core)));
@@ -288,7 +329,7 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
-    use super::{RU, UZ, Words, read};
+    use super::{REST, RU, UZ, Words, read};
 
     fn check(t: &[Words], yes: &[(&str, u32)], no: &[&str]) {
         for &(s, v) in yes {
@@ -304,15 +345,18 @@ mod tests {
     #[test]
     fn numbers() {
         check(&[RU], &[("Сорок семь.", 47), ("47", 47), ("▁47.", 47), ("сто", 100), ("Тысяча", 1000), ("одна тысяча пять", 1005), ("4 056", 4056), ("4▁тысячи▁56", 4056),
-            ("девять тысяч девятьсот девяносто девять", 9999), ("двести", 200), ("две", 2), ("ноль", 0), ("0.", 0), ("100...", 100), ("двенадцать", 12), ("сто десять", 110), ("две тысячи", 2000)],
-            &["", "сорок десять", "семь сорок", "пять шесть", "47 47", "047", "двадцать двенадцать", "привет", "две семь", "сорок тысяч", "ноль пять", "12345", "47 семь", "десять пять", "qirq"]);
+            ("девять тысяч девятьсот девяносто девять", 9999), ("двести", 200), ("две", 2), ("ноль", 0), ("0.", 0), ("100...", 100), ("двенадцать", 12), ("сто десять", 110), ("две тысячи", 2000),
+            ("сорок тысяч", 40000), ("Одиннадцать тысяч девяносто два.", 11092), ("двадцать одна тысяча сто", 21100), ("девятьсот девяносто девять тысяч девятьсот девяносто девять", 999999), ("45 144", 45144), ("45144", 45144), ("12▁тысяч▁5", 12005),
+            ("семь остаток один", 7 + 2 * REST), ("Семь, остаток один.", 7 + 2 * REST), ("7, остаток 1.", 7 + 2 * REST), ("сорок два остаток ноль", 42 + REST), ("1 200 остаток 5", 1200 + 6 * REST), ("остаток один", 1),
+            ("сорок семь рублей.", 47), ("15%.", 15), ("две таблетки", 2), ("двадцать одна минута", 21), ("80 километров в час.", 80), ("1 250 рублей", 1250), ("ноль рублей", 0), ("сорок тысяч рублей", 40000)],
+            &["", "сорок десять", "семь сорок", "пять шесть", "47 47", "047", "двадцать двенадцать", "привет", "две семь", "ноль пять", "1234567", "4567 тысяч", "47 семь", "десять пять", "qirq", "остаток", "семь остаток", "семь, один", "семь остаток один остаток два", "две остаток один", "рублей", "пять рублей семь", "80 километров в", "пять в час", "семь рублей остаток один", "пять час"]);
     }
 
     #[test]
     fn uzbek() {
         check(&[UZ], &[("Qirq yetti.", 47), ("47", 47), ("▁Ön▁bir", 11), ("ön", 10), ("yuz", 100), ("bir yuz", 100), ("uç yuz beş", 305), ("yuz ön", 110), ("ming", 1000), ("bir ming beş", 1005),
-            ("töqqiz ming töqqiz yuz töqson töqqiz", 9999), ("ikki ming", 2000), ("ming yuz", 1100), ("4 056", 4056), ("nol", 0), ("sakson sakkiz", 88), ("ming töqqiz yuz sakson", 1980)],
-            &["", "qirq ön", "yetti qirq", "beş olti", "ön ikki yuz", "yuz yuz", "yuz ikki yuz", "qirq ming", "ming ming", "nol beş", "salom", "47 yetti", "bir yuz ming", "сорок"]);
+            ("töqqiz ming töqqiz yuz töqson töqqiz", 9999), ("ikki ming", 2000), ("ming yuz", 1100), ("4 056", 4056), ("nol", 0), ("sakson sakkiz", 88), ("ming töqqiz yuz sakson", 1980), ("qirq ming", 40000), ("bir yuz ming", 100000), ("ön bir ming töqson ikki", 11092), ("yetti qoldiq bir", 7 + 2 * REST), ("qirq yetti rubl", 47), ("ön beş foiz", 15)],
+            &["", "qirq ön", "yetti qirq", "beş olti", "ön ikki yuz", "yuz yuz", "yuz ikki yuz", "ming ming", "nol beş", "salom", "47 yetti", "сорок", "qoldiq"]);
         // either language, one at a time
         check(&[UZ, RU], &[("qirq yetti", 47), ("сорок семь", 47), ("47", 47)], &["qirq семь", "сорок yetti"]);
     }

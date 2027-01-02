@@ -85,7 +85,7 @@ export const flashScreen = (nav: Nav, r: Extract<Route, { id: 'flash' }>): Scree
     },
     next,
     explain() { limit.pause(); nav.over({ id: 'explain', answer: answers.at(-1)! }, () => { limit.resume(); next(); }); },
-  }, { blind: true });
+  }, { blind: true, voice: { nav } });
   $(s, '.mid').append(quiz.el); $(s, '.mid').after(quiz.under);
 
   const finish = () => {
@@ -97,7 +97,7 @@ export const flashScreen = (nav: Nav, r: Extract<Route, { id: 'flash' }>): Scree
 
   return {
     el: s,
-    start() { document.addEventListener('visibilitychange', see); limit.resume(); begin(); },
+    start() { document.addEventListener('visibilitychange', see); limit.resume(); quiz.wake(); begin(); },
     stop() { run.end(); quiz.stop(); limit.end(); document.removeEventListener('visibilitychange', see); },
     key(e) {
       if (s.dataset.phase === 'ask') return quiz.key(e);

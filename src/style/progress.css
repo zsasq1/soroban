@@ -28,6 +28,14 @@
   .line{min-height:50px}
   .streak{min-height:48px;padding-bottom:10px}
 }
+/* телефон набок: список слева, серия и кнопка справа */
+@media (min-width:640px) and (max-height:500px){
+  .today:has(>.day){display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1.5fr) minmax(0,1fr);column-gap:32px;overflow:hidden}
+  .today:has(>.day)>h1{grid-column:1/-1;margin-bottom:6px}
+  .today>.day{overflow-y:auto;scrollbar-width:none}
+  .today>.day~.foot{margin:0;align-self:end}
+}
+@media (max-width:350px){.line{gap:10px;padding:0 2px;font-size:16px}}
 @media (max-height:620px){
   .today h1{margin-bottom:10px}
   .day{gap:2px;padding-bottom:4px}

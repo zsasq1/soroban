@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstLook, lookAdvice, lookNumber, nextLook } from '../src/adaptive.ts';
-import { createDown, judge, readHeard } from '../src/hear.ts';
+import { PAIR, createDown, fitOf, judge, readHeard } from '../src/hear.ts';
 import type { LookLevel } from '../src/types.ts';
 import { createStore, empty } from '../src/store.ts';
 
@@ -36,7 +36,7 @@ test('подход образов идёт в серию и очки, но не 
 });
 
 test('решение по услышанному', () => {
-  const hear = (s: string, tongue: 'ru' | 'uz' = 'ru', digits = 2) => judge(readHeard(s), tongue, digits);
+  const hear = (s: string, tongue: 'ru' | 'uz' = 'ru', digits = 2, pair = false) => judge(readHeard(s), tongue, fitOf(digits, pair));
   assert.equal(hear('47 -1.93;470 -9.08;|-2.45|47.|-0.61'), 47);
   assert.equal(hear('100 -10.05;7 -43.45;|-1.88|Стол.|-0.93', 'ru', 3), 'again'); // «стол» — не «сто»
   assert.equal(hear('9 -18.55;1 -19.61;|-3.54|Нет.|-0.3'), null);
@@ -48,6 +48,9 @@ test('решение по услышанному', () => {
   // длина числа на соробане решает спор, но не подменяет сказанное
   const close = '47 -0.46;407 -0.9;|-3.88|47.|-1'; assert.equal(hear(close, 'uz', 2), 47); assert.equal(hear(close, 'uz', 3), 407);
   assert.equal(hear('59 -0.81;5009 -2.9;|-5.31|59.|-1', 'uz', 4), 'again'); assert.equal(hear('7 -0.5;|-6|7.|-1', 'uz', 2), 7); assert.equal(hear('47 -0.1;407 -9;|-3.7|47.|-1', 'uz', 3), 47);
+  // «семь остаток один» засчитывается, только когда ждём два числа
+  const two = `${7 + 2 * PAIR} -0.5;71 -4;|-5|7, остаток 1.|-1`; assert.equal(hear(two, 'ru', 4, true), 7 + 2 * PAIR); assert.equal(hear(two, 'ru', 2), 71); assert.equal(hear('7 -0.5;|-6|7.|-1', 'ru', 4, true), 7);
+  assert.equal(hear('45144 -0.1;|-9|45 144.|-1', 'ru', 5), 45144);
 });
 test('пересчёт частоты сохраняет голос и глушит то, что выше 8 кГц', () => {
   for (const rate of [48000, 44100, 24000, 16000]) {

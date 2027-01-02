@@ -3,12 +3,21 @@
 .look .cell .quiz{flex:0 0 56px}
 .look .heard{height:24px;margin:6px 0 0;text-align:center;font-size:15px;color:var(--dim)}
 .look .heard span{display:inline-block}
-/* микрофон: кольцо — громкость голоса, его видно, даже когда число не узнано */
-.ear{position:absolute;z-index:1;left:0;top:4px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:var(--on-pine)}
+
+/* ---------- Ответ голосом: один и тот же микрофон на всех экранах ---------- */
+/* слева от ответа. --off — насколько он отстоит от середины; длинное число становится мельче, чтобы не доставать до него: --now — его ширина */
+.ans.talks{--off:170px;align-self:stretch;--lim:calc((min(100cqw,2*var(--off)) - 108px)/var(--now,1))}
+.ans.wrong{--lim:999px}
+/* подпись на месте пустого ответа */
+.ans .tell{position:absolute;left:56px;right:56px;top:0;bottom:0;display:grid;place-items:center;font-size:16px;font-weight:400;letter-spacing:0;line-height:1.25;color:var(--dim);white-space:normal;text-align:center;text-wrap:balance;pointer-events:none}
+.ans:has(.tell>*) :is(.mine,.unit){visibility:hidden}
+/* кольцо — громкость голоса, его видно, даже когда число не узнано */
+.ear{position:absolute;z-index:1;left:max(0px,50% - var(--off));top:50%;margin-top:-26px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:var(--on-pine)}
 .ear[hidden]{display:none}
 /* ответ уже дан: слушать нечего, а двум длинным числам нужно место */
 .ear{transition:opacity 160ms ease}
-.quiz:has(.wrong)~.ear{opacity:0;pointer-events:none}
+.ans:is(.good,.wrong) .ear{opacity:0;pointer-events:none}
+.cell.wait .ear{visibility:visible}
 .ear::before{content:"";position:absolute;inset:4px;z-index:-1;border-radius:50%;background:var(--pine);transition:opacity 200ms ease}
 .ear i{position:absolute;inset:4px;z-index:-2;border-radius:50%;background:var(--pine);opacity:.28}
 .ear svg{height:22px;transition:opacity 200ms ease}
@@ -19,6 +28,21 @@
 /* выключен: перечёркнут */
 .ear::after{content:"";position:absolute;width:2px;height:30px;border-radius:1px;background:currentColor;transform:rotate(-42deg) scaleY(0);transition:transform 200ms var(--out)}
 .ear[aria-pressed=false]::after{transform:rotate(-42deg)}
+
+/* скачивается: кольцо заполняется по кругу */
+.ear.pull::after{content:none}
+.ear.pull i{opacity:1;background:conic-gradient(var(--pine) calc(var(--p,0)*1turn),var(--soft) 0)}
+.ear.pull::before{opacity:1;inset:8px;background:var(--bg)}
+/* узкая ячейка рядом с соробаном: микрофон под ответом */
+@container quiz (max-width:230px){
+  .ans.talks{margin-bottom:60px;--lim:calc(100cqw/var(--now,1))}
+  .ans.talks .ear{left:50%;top:100%;margin:4px 0 0 -26px}
+  .ans.talks .tell{left:0;right:0}
+  .quiz .tall{--low:calc(clamp(48px,26cqh,var(--tall,76px)) + 60px)}
+}
+/* неверное число, сказанное вслух, ждёт поправки: «Готово» заполняется и сработает само */
+.pad .ok.auto{position:relative;overflow:hidden}
+.pad .ok.auto::after{content:"";position:absolute;inset:0;background:currentColor;opacity:.28;transform-origin:0 50%;animation:fill-up 1.6s linear both}
 
 /* перед стартом: нейросеть и язык */
 .voice,.voice .row{min-height:64px}
@@ -33,14 +57,8 @@
 /* в «Тренировке» шесть строк */
 .five .big{min-height:clamp(62px,(100dvh - var(--tabs) - 150px)/6,84px)}
 
-/* широкий экран и телефон набок: микрофон под ответом, рядом ему тесно */
-@media (min-width:900px),(min-width:640px) and (max-height:500px){
-  .look .cell{align-items:center}
-  .look .cell .quiz{flex-basis:auto;min-height:56px}
-  .look .heard{order:2}
-  .ear{order:3;position:relative;left:auto;top:auto;flex:none;margin-top:12px}
-}
-@media (min-width:900px){.look .cell .quiz{min-height:88px}}
+@media (min-width:900px),(min-width:640px) and (max-height:500px){.look .cell .quiz{flex-basis:auto;min-height:56px}}
+@media (min-width:900px){.ans.talks{--off:220px}.look .cell .quiz{min-height:88px}}
 @media (min-width:640px) and (max-height:500px){.narrow>.opts~.reply{grid-area:3/2}.tight>.opts{align-self:start}.tight>h1{margin-bottom:10px}.tight>.note{margin:8px 4px}}
 /* невысокий экран: «Начать» видно без прокрутки */
 @media (max-width:639px) and (max-height:620px){.tight>h1{margin-bottom:12px}.tight>h3{margin-top:12px}.tight>.note{margin:8px 4px}}

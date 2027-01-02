@@ -3,7 +3,7 @@ import type { Pack } from './ear.ts';
 import { createDown, readHeard } from './hear.ts';
 
 interface Module { memory: WebAssembly.Memory; alloc(n: number): number; dealloc(p: number, n: number): void; load(a: number, an: number, v: number, vn: number): number; quiet(): void; speech(x: number): number; number(x: number, n: number, beam: number): number; out_len(): number }
-interface Start { pack: Pack; cache: string; port: MessagePort; rate: number }
+interface Start { run: number; pack: Pack; cache: string; port: MessagePort; rate: number }
 const me = self as unknown as { postMessage(x: unknown): void; onmessage: ((e: MessageEvent<Start>) => void) | null };
 
 /** кусок в 32 мс: столько слушает детектор речи */
@@ -18,8 +18,7 @@ const BEAM = 4;
 /** поля до и после слова */
 const HEAD = 1600, TAIL = 6400;
 
-me.onmessage = async ({ data: { pack, cache, port, rate } }) => {
-  try {
+const load = async (pack: Pack, cache: string): Promise<Module> => {
     const c = await caches.open(cache);
     const flow = async (i: number): Promise<ReadableStream<Uint8Array>> => { const r = await c.match(pack[i]!.file); if (!r?.body) throw new Error('нет файла ' + pack[i]!.file); return r.body.pipeThrough(new DecompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>); };
     const x = (await WebAssembly.instantiate(await new Response(await flow(0)).arrayBuffer(), {})).instance.exports as unknown as Module;
@@ -31,9 +30,16 @@ me.onmessage = async ({ data: { pack, cache, port, rate } }) => {
     };
     const words = await pour(1), voice = await pour(2);
     if (!x.load(...words, ...voice)) throw new Error('модель не загрузилась');
-    x.dealloc(...words); x.dealloc(...voice); x.quiet();
+    x.dealloc(...words); x.dealloc(...voice); return x;
+};
 
-    const box = x.alloc(CHUNK * 4), down = createDown(rate);
+/** нейросеть загружается один раз, дальше к ней подключают новый микрофон: run — который по счёту */
+let brain: Promise<Module> | null = null, now: MessagePort | null = null, box = 0;
+me.onmessage = async ({ data: { run, pack, cache, port, rate } }) => {
+  const tell = (x: object): void => me.postMessage({ run, ...x });
+  try {
+    const x = await (brain ??= load(pack, cache)); now?.close(); now = port; x.quiet();
+    box ||= x.alloc(CHUNK * 4); const down = createDown(rate);
     const number = (parts: Float32Array[]) => {
       // по краям едва слышный шум: с полной тишиной или совсем без полей короткие слова пропадают вдвое чаще
       const n = HEAD + parts.length * CHUNK + TAIL, p = x.alloc(n * 4), m = new Float32Array(x.memory.buffer, p, n);
@@ -44,18 +50,18 @@ me.onmessage = async ({ data: { pack, cache, port, rate } }) => {
     let rest = new Float32Array(0), seg: Float32Array[] = [], talk = false, still = 0, id = 0, said: ReturnType<typeof number> | null = null;
     const chunk = (a: Float32Array): void => {
       let sum = 0; for (const v of a) sum += v * v;
-      me.postMessage({ level: Math.sqrt(sum / CHUNK) });
+      tell({ level: Math.sqrt(sum / CHUNK) });
       new Float32Array(x.memory.buffer, box, CHUNK).set(a); const p = x.speech(box); seg.push(a);
-      if (!talk) { if (p > 0.5) { talk = true; still = 0; said = null; me.postMessage({ talk: ++id }); } else if (seg.length > BEFORE) seg.shift(); return; }
+      if (!talk) { if (p > 0.5) { talk = true; still = 0; said = null; tell({ talk: ++id }); } else if (seg.length > BEFORE) seg.shift(); return; }
       if (p > 0.35) { still = 0; said = null; } else still++;
-      if (still === EARLY) { said = number(seg); me.postMessage({ id, heard: said, end: false }); }
-      if (still === DONE || seg.length > LONG) { me.postMessage({ id, heard: said ?? number(seg), end: true }); talk = false; seg = seg.slice(-BEFORE); }
+      if (still === EARLY) { said = number(seg); tell({ id, heard: said, end: false }); }
+      if (still === DONE || seg.length > LONG) { tell({ id, heard: said ?? number(seg), end: true }); talk = false; seg = seg.slice(-BEFORE); }
     };
     port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
       const y = down(data), all = new Float32Array(rest.length + y.length); all.set(rest); all.set(y, rest.length); let i = 0;
       for (; i + CHUNK <= all.length; i += CHUNK) chunk(all.slice(i, i + CHUNK));
       rest = all.slice(i);
     };
-    me.postMessage({ ready: true });
-  } catch (e) { me.postMessage({ fail: String(e) }); }
+    tell({ ready: true });
+  } catch (e) { tell({ fail: String(e) }); }
 };
