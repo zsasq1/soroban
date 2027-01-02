@@ -27,6 +27,7 @@ test('образы сохраняются, копия без них читает
   const d = disk(), s = createStore(d); s.setLook({ digits: 3, ms: 900, ups: 1, fails: 0 }); await new Promise((ok) => setTimeout(ok, 5));
   assert.deepEqual(createStore(d).data.look, { digits: 3, ms: 900, ups: 1, fails: 0 });
   const { look: _, ...old } = { ...empty(), done: 12 }; const t = createStore(disk(old)); assert.equal(t.data.done, 12); assert.equal(t.data.look, null); assert.equal(t.data.settings.setup.voice, false);
+  const v = createStore(disk({ ...empty(), done: 12, settings: { ...empty().settings, setup: { ...empty().settings.setup, voice: true, tongue: 'xx' } } })); assert.equal(v.data.done, 12); assert.equal(v.data.settings.setup.voice, true); assert.equal(v.data.settings.setup.tongue, 'ru');
   const u = createStore(disk({ ...empty(), done: 12, look: { digits: 9, ms: 'x' } })); assert.equal(u.data.done, 12); assert.equal(u.data.look, null);
 });
 test('подход образов идёт в серию и очки, но не в скорость счёта', () => {
@@ -35,12 +36,18 @@ test('подход образов идёт в серию и очки, но не 
 });
 
 test('решение по услышанному', () => {
-  assert.equal(judge(readHeard('47 -1.93;470 -9.08;|-2.45|47.|-0.61')), 47);
-  assert.equal(judge(readHeard('100 -10.05;7 -43.45;|-1.88|Стол.|-0.93')), 'again'); // «стол» — не «сто»
-  assert.equal(judge(readHeard('9 -18.55;1 -19.61;|-3.54|Нет.|-0.3')), null);
-  assert.equal(judge(readHeard('7 -11.13;100 -17.32;|-2.92|Семья.|-1.1')), 'again');
-  assert.equal(judge(readHeard('999 -2.89;9999 -3;|-8|x|-1')), 'again');
-  assert.equal(judge(readHeard('|-0.4||0')), null); assert.equal(judge(readHeard('')), null);
+  const hear = (s: string, tongue: 'ru' | 'uz' = 'ru', digits = 2) => judge(readHeard(s), tongue, digits);
+  assert.equal(hear('47 -1.93;470 -9.08;|-2.45|47.|-0.61'), 47);
+  assert.equal(hear('100 -10.05;7 -43.45;|-1.88|Стол.|-0.93', 'ru', 3), 'again'); // «стол» — не «сто»
+  assert.equal(hear('9 -18.55;1 -19.61;|-3.54|Нет.|-0.3'), null);
+  assert.equal(hear('7 -11.13;100 -17.32;|-2.92|Семья.|-1.1', 'ru', 1), 'again');
+  assert.equal(hear('998 -2.89;999 -3;|-8|x|-1', 'ru', 3), 'again');
+  // «бир» по-узбекски на грани: русской сети хватило бы, узбекская просит повторить
+  assert.equal(hear('1 -8.0;|-2|x|-1', 'ru', 1), 1); assert.equal(hear('1 -8.0;|-2|x|-1', 'uz', 1), 'again'); assert.equal(hear('47 -3;|-8|x|-1', 'uz'), 47);
+  assert.equal(hear('|-0.4||0'), null); assert.equal(hear(''), null);
+  // длина числа на соробане решает спор, но не подменяет сказанное
+  const close = '47 -0.46;407 -0.9;|-3.88|47.|-1'; assert.equal(hear(close, 'uz', 2), 47); assert.equal(hear(close, 'uz', 3), 407);
+  assert.equal(hear('59 -0.81;5009 -2.9;|-5.31|59.|-1', 'uz', 4), 'again'); assert.equal(hear('7 -0.5;|-6|7.|-1', 'uz', 2), 7); assert.equal(hear('47 -0.1;407 -9;|-3.7|47.|-1', 'uz', 3), 47);
 });
 test('пересчёт частоты сохраняет голос и глушит то, что выше 8 кГц', () => {
   for (const rate of [48000, 44100, 24000, 16000]) {

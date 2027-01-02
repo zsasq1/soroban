@@ -160,6 +160,9 @@ export interface Records {
   streak: number;
 }
 
+/** какая нейросеть слушает: ru — русский, uz — узбекский и русский */
+export type Tongue = 'ru' | 'uz';
+
 export interface Progress {
   v: 1;
   /** сколько уроков сдано, 0–60 */
@@ -178,7 +181,7 @@ export interface Progress {
   warmupDay: string | null;
   trainDay: string | null;
   tableDay: string | null;
-  settings: { motion: boolean; installSeen: boolean; setup: { amount: Amount; signs: SignChoice; ops: Ops; /** отвечать голосом */ voice: boolean } };
+  settings: { motion: boolean; installSeen: boolean; setup: { amount: Amount; signs: SignChoice; ops: Ops; /** отвечать голосом */ voice: boolean; /** на каком языке: uz — русский и узбекский сразу */ tongue: Tongue } };
 }
 
 export interface Store {

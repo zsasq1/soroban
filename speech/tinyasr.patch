@@ -14,18 +14,20 @@
  pub struct Hyp {
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -304,5 +304,17 @@
+@@ -304,5 +304,19 @@
              let e = one_lang(&m, lang).unwrap_err();
              assert!(e.contains(why) && e.contains("en, ru, uk") && e.contains("tinylid_detect"), "{lang:?}: {e}");
          }
 +    }
 +}
 +
-+/// Addition (see number.rs): one spoken Russian number, and the VAD for the page's own end of speech.
++/// Addition (see number.rs): one spoken number, and the VAD for the page's own end of speech.
 +impl Models {
++    /// The Uzbek model hears both languages at once (it writes Russian words among Uzbek ones), the other one Russian.
 +    pub fn number(&self, pcm: &[f32], beam: usize) -> Option<model::Heard> {
-+        let lang = self.asr.langs.iter().position(|l| l.code == "ru")?;
-+        self.with_threads(|| self.asr.number(pcm, lang, beam))
++        let at = |code| self.asr.langs.iter().position(|l| l.code == code);
++        let (lang, both) = at("uz-Latin-Russian").map(|k| (k, true)).or_else(|| at("ru").map(|k| (k, false)))?;
++        self.with_threads(|| self.asr.number(pcm, lang, beam, both))
      }
 +    pub fn speech(&self, st: &mut VadState, x: &[f32]) -> f32 {
 +        self.vad.chunk(st, x)

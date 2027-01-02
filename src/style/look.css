@@ -20,8 +20,12 @@
 .ear::after{content:"";position:absolute;width:2px;height:30px;border-radius:1px;background:currentColor;transform:rotate(-42deg) scaleY(0);transition:transform 200ms var(--out)}
 .ear[aria-pressed=false]::after{transform:rotate(-42deg)}
 
-/* перед стартом: нейросеть */
-.voice .row{min-height:64px}
+/* перед стартом: нейросеть и язык */
+.voice,.voice .row{min-height:64px}
+.langs{margin-top:10px;transition:opacity 200ms ease}
+.langs[hidden]{display:none}
+.langs[inert]{opacity:.5}
+.langs button:last-child{flex-grow:1.7}
 .get{flex:none;padding:0 14px;height:34px;line-height:34px;border-radius:17px;background:var(--soft);font-size:15px;font-weight:600;color:var(--pine)}
 .voice .bar{flex:none;width:84px;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
 .voice .bar i{display:block;height:100%;border-radius:3px;background:var(--pine);transform:scaleX(0);transform-origin:0 50%}
@@ -37,4 +41,6 @@
   .ear{order:3;position:relative;left:auto;top:auto;flex:none;margin-top:12px}
 }
 @media (min-width:900px){.look .cell .quiz{min-height:88px}}
-@media (min-width:640px) and (max-height:500px){.narrow>.opts~.group{grid-area:3/2}}
+@media (min-width:640px) and (max-height:500px){.narrow>.opts~.reply{grid-area:3/2}.tight>.opts{align-self:start}.tight>h1{margin-bottom:10px}.tight>.note{margin:8px 4px}}
+/* невысокий экран: «Начать» видно без прокрутки */
+@media (max-width:639px) and (max-height:620px){.tight>h1{margin-bottom:12px}.tight>h3{margin-top:12px}.tight>.note{margin:8px 4px}}

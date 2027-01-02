@@ -1,4 +1,4 @@
-//! Addition to tinyasr (not in the original library): recognition of one spoken Russian number, 0..=9999.
+//! Addition to tinyasr (not in the original library): recognition of one spoken number, 0..=9999, in Russian or Uzbek.
 //!
 //! The usual beam compares whole texts, so on one short word ("два", "сто") writing nothing beats every single spelling
 //! ("два", "Два.", "2"). Here the same beam may only write a number, in words or digits; the probabilities of all
@@ -10,8 +10,11 @@ use alloc::vec::Vec;
 
 use super::*;
 
-/// word, value, class: 0 zero, 1 units, 2 teens, 3 tens, 4 hundreds, 5 "thousand", 6 feminine units (only before 5 or alone)
-const WORDS: &[(&str, u32, u8)] = &[
+/// word, value, class: 0 zero, 1 units, 2 teens, 3 tens, 4 hundreds, 5 "thousand", 6 feminine units (only before 5 or alone),
+/// 7 "hundred" said after its units ("uch yuz")
+type Words = &'static [(&'static str, u32, u8)];
+
+const RU: Words = &[
     ("ноль", 0, 0), ("нуль", 0, 0),
     ("один", 1, 1), ("два", 2, 1), ("три", 3, 1), ("четыре", 4, 1), ("пять", 5, 1), ("шесть", 6, 1), ("семь", 7, 1), ("восемь", 8, 1), ("девять", 9, 1),
     ("одна", 1, 6), ("две", 2, 6),
@@ -22,6 +25,14 @@ const WORDS: &[(&str, u32, u8)] = &[
     ("сто", 100, 4), ("двести", 200, 4), ("триста", 300, 4), ("четыреста", 400, 4), ("пятьсот", 500, 4), ("шестьсот", 600, 4),
     ("семьсот", 700, 4), ("восемьсот", 800, 4), ("девятьсот", 900, 4),
     ("тысяча", 1000, 5), ("тысячи", 1000, 5), ("тысяч", 1000, 5), ("тыща", 1000, 5), ("тыщи", 1000, 5), ("тыщ", 1000, 5),
+];
+
+/// The model writes Uzbek with ö, ş, ç for oʻ, sh, ch.
+const UZ: Words = &[
+    ("nol", 0, 0),
+    ("bir", 1, 1), ("ikki", 2, 1), ("uç", 3, 1), ("tört", 4, 1), ("beş", 5, 1), ("olti", 6, 1), ("yetti", 7, 1), ("sakkiz", 8, 1), ("töqqiz", 9, 1),
+    ("ön", 10, 3), ("yigirma", 20, 3), ("öttiz", 30, 3), ("qirq", 40, 3), ("ellik", 50, 3), ("oltmiş", 60, 3), ("yetmiş", 70, 3), ("sakson", 80, 3), ("töqson", 90, 3),
+    ("yuz", 100, 7), ("ming", 1000, 5),
 ];
 
 /// What has been said so far: thousands (None: not yet), the rest, and the smallest class still allowed.
@@ -48,6 +59,7 @@ fn add_word(p: Part, v: u32, class: u8) -> Option<Part> {
         1 | 2 | 6 if p.below > 10 && (class != 2 || p.below > 20) && !p.digits => Part { v: p.v + v, below: 0, any: true, fem: class == 6, ..p },
         3 if p.below > 99 && !p.digits => Part { v: p.v + v, below: 20, any: true, ..p },
         4 if p.below == 1000 && !p.digits => Part { v: v, below: 100, any: true, ..p },
+        7 if !p.digits && (p.below == 1000 || (p.v > 0 && p.v < 10)) => Part { v: p.v.max(1) * v, below: 100, any: true, ..p },
         _ => return None,
     })
 }
@@ -71,21 +83,25 @@ fn add_digits(p: Part, w: &str) -> Option<Part> {
 }
 
 /// The value of a whole text; None: not a number. With `prefix`, Some also for the beginning of one.
-fn read(text: &str, prefix: bool) -> Option<u32> {
+fn read(text: &str, prefix: bool, tables: &[Words]) -> Option<u32> {
+    tables.iter().find_map(|t| read_in(text, prefix, t))
+}
+
+fn read_in(text: &str, prefix: bool, words: Words) -> Option<u32> {
     let t = text.trim_start_matches([' ', '\u{2581}']);
     let low: String = t.chars().flat_map(|c| c.to_lowercase()).map(|c| if c == '\u{2581}' || c == '\u{a0}' { ' ' } else { c }).collect();
     let body = low.trim_end_matches(['.', '!', '?', '…', ',']);
     if body.len() != low.len() {
         // only marks may follow: a closed text
-        return if body.is_empty() || low.len() - body.len() > 3 { None } else { read(body, false) };
+        return if body.is_empty() || low.len() - body.len() > 3 { None } else { read_in(body, false, words) };
     }
     if body.is_empty() {
         return if prefix { Some(0) } else { None };
     }
     let mut p = START;
-    let words: Vec<&str> = body.split(' ').collect();
-    for (i, w) in words.iter().enumerate() {
-        let last = i + 1 == words.len();
+    let said: Vec<&str> = body.split(' ').collect();
+    for (i, w) in said.iter().enumerate() {
+        let last = i + 1 == said.len();
         if w.is_empty() {
             if last && prefix { return Some(0) }
             return None;
@@ -101,9 +117,9 @@ fn read(text: &str, prefix: bool) -> Option<u32> {
             continue;
         }
         if last && prefix {
-            return if WORDS.iter().any(|&(x, v, c)| x.starts_with(w) && add_word(p, v, c).is_some()) { Some(0) } else { None };
+            return if words.iter().any(|&(x, v, c)| x.starts_with(w) && add_word(p, v, c).is_some()) { Some(0) } else { None };
         }
-        let &(_, v, c) = WORDS.iter().find(|&&(x, _, _)| x == *w)?;
+        let &(_, v, c) = words.iter().find(|&&(x, _, _)| x == *w)?;
         p = add_word(p, v, c)?;
     }
     Some(p.th.unwrap_or(0) * 1000 + p.v)
@@ -135,7 +151,7 @@ pub struct Heard {
 
 impl Model {
     /// The tokens that may ever be a part of a number.
-    fn number_pieces(&self, ids: &[u32]) -> Vec<(usize, String)> {
+    fn number_pieces(&self, ids: &[u32], tables: &[Words]) -> Vec<(usize, String)> {
         let mut out = Vec::new();
         for (k, &id) in ids.iter().enumerate() {
             let Some(p) = self.pieces.get(id as usize) else { continue };
@@ -146,7 +162,7 @@ impl Model {
             let core = low.trim_matches(['\u{2581}', '.', '!', '?', '…', ',']);
             let ok = core.is_empty() && !low.is_empty()
                 || core.bytes().all(|b| b.is_ascii_digit())
-                || !core.contains('\u{2581}') && WORDS.iter().any(|w| w.0.contains(core));
+                || !core.contains('\u{2581}') && tables.iter().any(|t| t.iter().any(|w| w.0.contains(core)));
             if ok {
                 out.push((k, p.clone()));
             }
@@ -154,11 +170,13 @@ impl Model {
         out
     }
 
-    pub fn number(&self, audio: &[f32], lang: usize, beam: usize) -> Option<Heard> {
+    /// `uzbek`: the number may be said in Uzbek as well as in Russian.
+    pub fn number(&self, audio: &[f32], lang: usize, beam: usize, uzbek: bool) -> Option<Heard> {
+        let tables: &[Words] = if uzbek { &[UZ, RU] } else { &[RU] };
         let (enc, t) = self.encode_audio(audio, lang)?;
         let ep = self.joiner.enc.apply(&enc, t);
         let (out, ids) = &self.joiner.out[lang];
-        let cand = self.number_pieces(ids);
+        let cand = self.number_pieces(ids, tables);
         let blank = ids.iter().position(|&i| i == 0)?;
         let mut next: BTreeMap<String, Vec<usize>> = BTreeMap::new(); // text -> places in `cand` that may follow
         let mut ihc = IhCache::default();
@@ -221,7 +239,7 @@ impl Model {
                         put(y, 1, &mut stay);
                     }
                     let follow = next.entry(x.text.clone()).or_insert_with(|| {
-                        (0..cand.len()).filter(|&c| { let mut s = x.text.clone(); s.push_str(&cand[c].1); read(&s, true).is_some() }).collect()
+                        (0..cand.len()).filter(|&c| { let mut s = x.text.clone(); s.push_str(&cand[c].1); read(&s, true, tables).is_some() }).collect()
                     });
                     let mut top: Vec<(f32, usize)> = follow.iter().map(|&c| (lt[cand[c].0], c)).collect();
                     top.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -250,7 +268,7 @@ impl Model {
         for x in &buckets[t] {
             if x.text.is_empty() {
                 nothing = lse2(nothing.max(-1e9), x.h.logp);
-            } else if let Some(v) = read(&x.text, false) {
+            } else if let Some(v) = read(&x.text, false, tables) {
                 match values.iter_mut().find(|o| o.0 == v) {
                     Some(o) => o.1 = lse2(o.1, x.h.logp),
                     None => values.push((v, x.h.logp)),
@@ -270,18 +288,32 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{RU, UZ, Words, read};
+
+    fn check(t: &[Words], yes: &[(&str, u32)], no: &[&str]) {
+        for &(s, v) in yes {
+            assert_eq!(read(s, false, t), Some(v), "{s}");
+            let c: Vec<char> = s.chars().collect();
+            for k in 0..=c.len() { let p: String = c[..k].iter().collect(); assert!(read(&p, true, t).is_some(), "{p}"); }
+        }
+        for s in no {
+            assert_eq!(read(s, false, t), None, "{s}");
+        }
+    }
 
     #[test]
     fn numbers() {
-        for (s, v) in [("Сорок семь.", 47), ("47", 47), ("▁47.", 47), ("сто", 100), ("Тысяча", 1000), ("одна тысяча пять", 1005), ("4 056", 4056), ("4▁тысячи▁56", 4056),
-            ("девять тысяч девятьсот девяносто девять", 9999), ("двести", 200), ("две", 2), ("ноль", 0), ("0.", 0), ("100...", 100), ("двенадцать", 12), ("сто десять", 110), ("две тысячи", 2000)] {
-            assert_eq!(read(s, false), Some(v), "{s}");
-            let c: Vec<char> = s.chars().collect();
-            for k in 0..=c.len() { let p: String = c[..k].iter().collect(); assert!(read(&p, true).is_some(), "{p}"); }
-        }
-        for s in ["", "сорок десять", "семь сорок", "пять шесть", "47 47", "047", "двадцать двенадцать", "привет", "две семь", "сорок тысяч", "ноль пять", "12345", "47 семь", "десять пять"] {
-            assert_eq!(read(s, false), None, "{s}");
-        }
+        check(&[RU], &[("Сорок семь.", 47), ("47", 47), ("▁47.", 47), ("сто", 100), ("Тысяча", 1000), ("одна тысяча пять", 1005), ("4 056", 4056), ("4▁тысячи▁56", 4056),
+            ("девять тысяч девятьсот девяносто девять", 9999), ("двести", 200), ("две", 2), ("ноль", 0), ("0.", 0), ("100...", 100), ("двенадцать", 12), ("сто десять", 110), ("две тысячи", 2000)],
+            &["", "сорок десять", "семь сорок", "пять шесть", "47 47", "047", "двадцать двенадцать", "привет", "две семь", "сорок тысяч", "ноль пять", "12345", "47 семь", "десять пять", "qirq"]);
+    }
+
+    #[test]
+    fn uzbek() {
+        check(&[UZ], &[("Qirq yetti.", 47), ("47", 47), ("▁Ön▁bir", 11), ("ön", 10), ("yuz", 100), ("bir yuz", 100), ("uç yuz beş", 305), ("yuz ön", 110), ("ming", 1000), ("bir ming beş", 1005),
+            ("töqqiz ming töqqiz yuz töqson töqqiz", 9999), ("ikki ming", 2000), ("ming yuz", 1100), ("4 056", 4056), ("nol", 0), ("sakson sakkiz", 88), ("ming töqqiz yuz sakson", 1980)],
+            &["", "qirq ön", "yetti qirq", "beş olti", "ön ikki yuz", "yuz yuz", "yuz ikki yuz", "qirq ming", "ming ming", "nol beş", "salom", "47 yetti", "bir yuz ming", "сорок"]);
+        // either language, one at a time
+        check(&[UZ, RU], &[("qirq yetti", 47), ("сорок семь", 47), ("47", 47)], &["qirq семь", "сорок yetti"]);
     }
 }

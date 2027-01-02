@@ -12,13 +12,14 @@ const loader = { '.svg': 'dataurl', '.webp': 'dataurl', '.bin': 'base64' };
 const common = { bundle: true, minify: true, charset: 'utf8', target: ['safari16.4', 'chrome111'], loader, legalComments: 'none', logLevel: 'warning' };
 
 /** нейросеть для ответа голосом: страница качает её только по просьбе, в офлайн-список она не входит. Имя по содержимому: обновление сайта не заставит качать её снова */
-const pack = await Promise.all(['ear', 'words', 'voice'].map(async (n) => { const from = `speech/pack/${n}.gz`, b = await readFile(from), hash = createHash('sha256').update(b).digest('hex'); return { from, file: `speech/${n}-${hash.slice(0, 8)}.gz`, zip: b.length, raw: gunzipSync(b).length, hash }; }));
-const PACK = JSON.stringify(pack.map(({ from, ...f }) => f));
+const pack = await Promise.all(['ear', 'voice', 'words', 'uz'].map(async (n) => { const from = `speech/pack/${n}.gz`, b = await readFile(from), hash = createHash('sha256').update(b).digest('hex'); return { from, file: `speech/${n}-${hash.slice(0, 8)}.gz`, zip: b.length, raw: gunzipSync(b).length, hash }; }));
+/** порядок частей: модуль, слова, детектор речи. Модуль и детектор у обеих нейросетей общие */
+const [ear, voice, ru, uz] = pack.map(({ from, ...f }) => f), PACKS = JSON.stringify({ ru: [ear, ru, voice], uz: [ear, uz, voice] });
 
 export async function make() {
   await rm(out, { recursive: true, force: true }); await mkdir(out, { recursive: true });
   await Promise.all([
-    build({ ...common, entryPoints: ['src/app.ts'], outfile: join(out, 'app.js'), format: 'iife', define: { PACK } }),
+    build({ ...common, entryPoints: ['src/app.ts'], outfile: join(out, 'app.js'), format: 'iife', define: { PACKS } }),
     build({ ...common, entryPoints: ['src/voice.ts'], outfile: join(out, 'voice.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/mic.ts'], outfile: join(out, 'mic.js'), format: 'iife' }),
     build({ ...common, entryPoints: ['src/hand.ts'], outfile: join(out, 'hand.js'), format: 'iife' }),

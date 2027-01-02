@@ -1,10 +1,10 @@
 /* Вкладка «Тренировка», экран перед стартом и свободный соробан */
-import type { Amount, FlashLevel, Nav, Ops, Route, Screen, SignChoice } from '../types.ts';
+import type { Amount, FlashLevel, Nav, Ops, Route, Screen, SignChoice, Tongue } from '../types.ts';
 import { createAbacus } from '../abacus.ts';
 import { firstFlash, tableCount, tableLevel } from '../adaptive.ts';
 import { digitsAfter } from '../generator.ts';
 import { PAIRS, pairOf, storyTopics, topicsOf } from '../tasks.ts';
-import { PACK_MB, canHear, getPack, packReady } from '../ear.ts';
+import { canHear, getPack, packLeft } from '../ear.ts';
 import { $, MINUS, cap, el, icon, num, plural, sec, topBar } from '../ui.ts';
 import { lookLevel, lookWords } from './look.ts';
 import { bolt, held, seen, unlock } from '../unlock.ts';
@@ -88,30 +88,40 @@ const choices = (nav: Nav) => <T,>(box: HTMLElement, list: [T, string][], now: T
   box.append(b);
 });
 
-/** Образы: сколько чисел и голос. Нейросеть скачивается здесь, один раз и только по просьбе */
+const TONGUES: [Tongue, string][] = [['ru', 'Русский'], ['uz', 'Русский и\u00A0узбекский']];
+
+/** Образы: сколько чисел, голос и его язык. Нейросеть скачивается здесь, один раз и только по просьбе */
 const lookSetup = (nav: Nav): Screen => {
   const { store } = nav, setup = { ...store.data.settings.setup }, stop = new AbortController();
-  const s = el(`<section class="screen full narrow">${topBar()}<h1>Образы</h1><h3 style="margin-top:0">Сколько чисел</h3><div class="opts" role="group" aria-label="Сколько чисел"></div>
-    <h3>Ответ</h3><div class="group plain"><div class="voice"></div></div><p class="dim note"></p><button class="cap foot">Начать</button></section>`);
-  const box = $(s, '.voice'), save = () => store.setSettings({ setup: { ...setup } });
-  $(s, '.note').textContent = `Соробан появится на мгновение. Запомните косточки как картинку и ответьте. Сейчас ${lookWords(lookLevel(nav))}, дальше время и длина подстроятся сами.`;
+  const s = el(`<section class="screen full narrow tight">${topBar()}<h1>Образы</h1><h3 style="margin-top:0">Сколько чисел</h3><div class="opts" role="group" aria-label="Сколько чисел"></div>
+    <h3>Ответ</h3><div class="reply"><div class="group plain"><div class="voice"></div></div><div class="opts langs" role="group" aria-label="Язык ответа" hidden></div></div><p class="dim note"></p><button class="cap foot">Начать</button></section>`);
+  const box = $(s, '.voice'), langs = $(s, '.langs'), save = () => store.setSettings({ setup: { ...setup } });
+  $(s, '.note').textContent = `Соробан появится на мгновение, запомните его как картинку. Сейчас ${lookWords(lookLevel(nav))}, дальше сложность подстроится сама.`;
   choices(nav)($(s, '.opts'), AMOUNTS, setup.amount, (v) => { setup.amount = v; save(); });
 
   const row = (title: string, about: string, end: string, tag = 'div', more = ''): HTMLElement => { const b = el(`<${tag} class="row"${tag === 'button' ? ' type="button"' : ''}${more}><span class="grow">${title}<small>${about}</small></span>${end}</${tag}>`); box.replaceChildren(b); return b; };
   const toggle = () => {
-    const b = row('Голосом и цифрами', 'Назовите число вслух или наберите', '<span class="sw"></span>', 'button', ` role="switch" aria-checked="${setup.voice}"`);
+    const b = row('Голосом и цифрами', setup.tongue === 'uz' ? 'По\u2011русски или по\u2011узбекски' : 'Назовите число вслух или наберите', '<span class="sw"></span>', 'button', ` role="switch" aria-checked="${setup.voice}"`);
     b.addEventListener('click', () => { setup.voice = !setup.voice; b.setAttribute('aria-checked', String(setup.voice)); save(); });
   };
-  const offer = (say = `Скачать нейросеть, ${PACK_MB}\u00A0МБ, один раз. Голос никуда не\u00A0отправляется`) => { row('Отвечать голосом', say, '<span class="get">Скачать</span>', 'button').addEventListener('click', () => void load()); };
+  /** выбранный язык; в настройки попадает, только когда его нейросеть в телефоне: до этого работает прежний */
+  let tongue = setup.tongue, mb = 0;
+  const offer = (say = `Нейросеть, ${mb}\u00A0МБ, один раз. Голос никуда не\u00A0отправляется`) => { row('Отвечать голосом', say, '<span class="get">Скачать</span>', 'button').addEventListener('click', () => void load()); };
   const load = async () => {
-    const b = row('Скачиваем нейросеть', `0 из ${PACK_MB}\u00A0МБ`, '<span class="bar" aria-hidden="true"><i></i></span>'), say = $(b, 'small'), fill = $(b, 'i');
+    const b = row('Скачиваем нейросеть', `0 из ${mb}\u00A0МБ`, '<span class="bar" aria-hidden="true"><i></i></span>'), say = $(b, 'small'), fill = $(b, 'i');
+    langs.inert = true;
     try {
-      await getPack((part) => { fill.style.transform = `scaleX(${part})`; say.textContent = `${Math.round(part * PACK_MB)} из ${PACK_MB}\u00A0МБ`; }, stop.signal);
-      setup.voice = true; save(); toggle();
+      await getPack(tongue, (part) => { fill.style.transform = `scaleX(${part})`; say.textContent = `${Math.round(part * mb)} из ${mb}\u00A0МБ`; }, stop.signal);
+      setup.voice = true; setup.tongue = tongue; save(); toggle();
     } catch { if (!stop.signal.aborted) offer('Не скачалось. Проверьте интернет и\u00A0место в\u00A0телефоне, потом попробуйте ещё раз'); }
+    langs.inert = false;
+  };
+  const show = async () => {
+    const t = tongue, left = await packLeft(t); if (t !== tongue) return;
+    if ((mb = left)) offer(); else { if (setup.tongue !== t) { setup.tongue = t; save(); } toggle(); }
   };
   if (!canHear()) row('Цифрами', 'Микрофон здесь недоступен', '');
-  else void packReady().then((ok) => { if (ok) toggle(); else offer(); });
+  else { langs.hidden = false; choices(nav)(langs, TONGUES, tongue, (t) => { tongue = t; void show(); }); void show(); }
 
   const go = () => nav.open({ id: 'look', amount: setup.amount });
   $(s, '.cap').addEventListener('click', go);

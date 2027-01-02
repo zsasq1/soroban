@@ -1,5 +1,5 @@
 /* Хранение прогресса: localStorage, серия дней, очки, рекорды, копия в файл */
-import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, LookLevel, Mode, Ops, Progress, RuleStat, SessionReport, SessionResult, SignChoice, Store } from './types.ts';
+import type { Amount, Answer, DayStat, FlashLevel, Kind, LessonDraft, LessonStage, LookLevel, Mode, Ops, Progress, RuleStat, SessionReport, SessionResult, SignChoice, Store, Tongue } from './types.ts';
 import { LESSONS, kyuAfter } from './course.ts';
 import { advice, lookAdvice, tableAdvice } from './adaptive.ts';
 import { pairOf } from './tasks.ts';
@@ -25,7 +25,7 @@ export interface Saved extends Progress {
 }
 export const empty = (): Saved => ({
   v: 1, done: 0, draft: null, rules: {}, skills: {}, table: {}, days: [], points: 0, flash: { '+': null, '±': null }, look: null, records: { flash: {}, examples: {}, streak: 0 },
-  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '±', ops: '+-', voice: false } }, lessonDay: null, older: 0,
+  lastAvg: {}, warmupDay: null, trainDay: null, tableDay: null, settings: { motion: true, installSeen: false, setup: { amount: 10, signs: '±', ops: '+-', voice: false, tongue: 'ru' } }, lessonDay: null, older: 0,
 });
 
 /* ---------- Даты: только строки «2027-01-31», поэтому перевод часов ничего не сдвигает ---------- */
@@ -114,6 +114,7 @@ const check = (x: Obj): { data: Saved; bad: string[] } => {
   if (setup.ops === undefined) p.settings.setup.ops = p.settings.setup.signs === '+' ? '+' : '+-';
   else need('настройки', typeof setup.ops === 'string' && OPS.test(setup.ops), () => p.settings.setup.ops = setup.ops as Ops);
   if (setup.voice !== undefined) need('настройки', typeof setup.voice === 'boolean', () => p.settings.setup.voice = setup.voice as boolean);
+  if (setup.tongue !== undefined) need('настройки', setup.tongue === 'ru' || setup.tongue === 'uz', () => p.settings.setup.tongue = setup.tongue as Tongue);
   return { data: p, bad: [...lost] };
 };
 const parse = (text: string): Obj | null => { try { return obj(JSON.parse(text)); } catch { return null; } };

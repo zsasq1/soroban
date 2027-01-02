@@ -2,7 +2,7 @@
 import type { Answer, LookLevel, Nav, Problem, Route, Screen, SessionResult } from '../types.ts';
 import { createAbacus } from '../abacus.ts';
 import { firstLook, lookDigits, lookNumber, nextLook } from '../adaptive.ts';
-import { type Ear, listen, packReady } from '../ear.ts';
+import { type Ear, listen } from '../ear.ts';
 import { $, Life, el, icon, topBar } from '../ui.ts';
 import { createQuiz } from './pad.ts';
 import { createLimit } from './session.ts';
@@ -62,7 +62,8 @@ export const lookScreen = (nav: Nav, r: Extract<Route, { id: 'look' }>): Screen 
   const face = (on: boolean, wait = false) => { mic.setAttribute('aria-pressed', String(on)); mic.setAttribute('aria-label', on ? 'Микрофон включён' : 'Микрофон выключен'); mic.classList.toggle('wait', wait); if (!on) ring.style.transform = ''; };
   const hear = () => {
     face(true, true);
-    ear = listen({
+    ear = listen(store.data.settings.setup.tongue, {
+      digits: () => String(x).length,
       level(v) { loud = Math.max(v, loud * 0.82); ring.style.transform = `scale(${(1 + (state === 'idle' ? 0 : loud) * 0.7).toFixed(3)})`; },
       ready() { face(true); if (!answers.length) tell('Назовите число или наберите'); },
       heard(n, end) {
@@ -73,7 +74,7 @@ export const lookScreen = (nav: Nav, r: Extract<Route, { id: 'look' }>): Screen 
         if (state === 'show') reveal();
         ear?.skip(); tell(''); quiz.say(n);
       },
-      fail(why) { ear = null; face(false); tell(why === 'denied' ? 'Микрофон не разрешён. Набирайте цифрами' : 'Микрофон не включился. Набирайте цифрами', true); },
+      fail(why) { ear = null; face(false); if (why === 'none') { mic.hidden = true; return; } tell(why === 'denied' ? 'Микрофон не разрешён. Набирайте цифрами' : 'Микрофон не включился. Набирайте цифрами', true); },
     });
   };
   const hush = () => { ear?.stop(); ear = null; face(false); };
@@ -91,7 +92,7 @@ export const lookScreen = (nav: Nav, r: Extract<Route, { id: 'look' }>): Screen 
     start() {
       document.addEventListener('visibilitychange', see);
       // микрофон просим сразу, пока действует нажатие «Начать»; если нейросети нет, останутся цифры
-      if (store.data.settings.setup.voice) { mic.hidden = false; hear(); void packReady().then((ok) => { if (!ok && ear) { hush(); mic.hidden = true; } }); }
+      if (store.data.settings.setup.voice) { mic.hidden = false; hear(); }
       void (async () => {
         quiz.ask({ terms: [0], answer: 0, rules: [] });
         if (!nav.calm()) { const lamps = el('<div class="lamps"><i></i><i></i><i></i></div>'); cell.append(lamps); await life.sleep(350); for (const i of lamps.children) { i.classList.add('off'); await life.sleep(330); } lamps.remove(); }
